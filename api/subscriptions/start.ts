@@ -1,6 +1,7 @@
 import { db, FieldValue } from "../_lib/firebase-admin.js";
 import { handler, HttpError, readBody, requireRole, str } from "../_lib/http.js";
 import { normalizeKePhone, stkPush } from "../_lib/mpesa.js";
+import { C } from "../_lib/collections.js";
 
 /** Starts a seller subscription: price comes from the admin-configured plan, never from the browser. */
 export default handler(async (req) => {
@@ -11,7 +12,7 @@ export default handler(async (req) => {
   if (!planId) throw new HttpError(400, "Choose a plan.");
   if (!phone) throw new HttpError(400, "Enter a valid Kenyan M-PESA number, e.g. 0712 345 678.");
 
-  const [storeSnap, planSnap] = await Promise.all([db.doc(`stores/${uid}`).get(), db.doc(`subscriptionPlans/${planId}`).get()]);
+  const [storeSnap, planSnap] = await Promise.all([db.doc(`${C.stores}/${uid}`).get(), db.doc(`${C.subscriptionPlans}/${planId}`).get()]);
   if (!storeSnap.exists) throw new HttpError(403, "Your store has not been created yet.");
   if (storeSnap.get("suspended") === true) throw new HttpError(403, "Your store is suspended.");
   if (!planSnap.exists || planSnap.get("enabled") !== true) throw new HttpError(404, "This plan is not available.");
@@ -20,8 +21,8 @@ export default handler(async (req) => {
   const amountKes = Math.round(Number(plan.priceKes));
   if (!Number.isFinite(amountKes) || amountKes < 1) throw new HttpError(400, "This plan has no valid price yet.");
 
-  const subRef = db.collection("subscriptions").doc();
-  const payRef = db.collection("subscriptionPayments").doc();
+  const subRef = db.collection(C.subscriptions).doc();
+  const payRef = db.collection(C.subscriptionPayments).doc();
   const now = FieldValue.serverTimestamp();
   const batch = db.batch();
   batch.set(subRef, {

@@ -3,6 +3,8 @@ import { db, FieldValue } from "../_lib/firebase-admin.js";
 import { handler, HttpError, readBody, requireUser, getProfile, str } from "../_lib/http.js";
 import { assertMpesaConfigured, normalizeKePhone, stkPush } from "../_lib/mpesa.js";
 import { releaseUnpaidOrder, type LineItem } from "../_lib/orders.js";
+import { notify, notifyMany } from "../_lib/notify.js";
+import { C } from "../_lib/collections.js";
 
 type Variant = { variantId: string; size: string; colour: string; sku?: string; stock: number };
 
@@ -53,18 +55,18 @@ export default handler(async (req) => {
   }
   if (paymentMethod === "MPESA") assertMpesaConfigured();
 
-  const orderRef = db.collection("orders").doc();
+  const orderRef = db.collection(C.orders).doc();
 
-  const { totalKes } = await db.runTransaction(async (tx) => {
+  const { totalKes, sellerIds: orderSellers } = await db.runTransaction(async (tx) => {
     // ---- reads ----
-    const settings = (await tx.get(db.doc("platformSettings/main"))).data() ?? {};
+    const settings = (await tx.get(db.doc(`${C.platformSettings}/main`))).data() ?? {};
     if (paymentMethod === "COD" && settings.codEnabled === false) {
       throw new HttpError(400, "Cash on delivery is currently unavailable.");
     }
     const feePerSeller = fulfilment === "DELIVERY" ? Math.max(0, Math.round(Number(settings.deliveryFeeKes ?? 0))) : 0;
 
     const productIds = [...new Set(items.map((i) => i.productId))];
-    const productSnaps = await Promise.all(productIds.map((id) => tx.get(db.doc(`products/${id}`))));
+    const productSnaps = await Promise.all(productIds.map((id) => tx.get(db.doc(`${C.products}/${id}`))));
     const products = new Map<string, DocumentData>();
     for (const s of productSnaps) {
       if (!s.exists || s.get("status") !== "PUBLISHED") {
@@ -74,7 +76,7 @@ export default handler(async (req) => {
     }
 
     const sellerIds = [...new Set([...products.values()].map((p) => String(p.sellerId)))];
-    const storeSnaps = await Promise.all(sellerIds.map((id) => tx.get(db.doc(`stores/${id}`))));
+    const storeSnaps = await Promise.all(sellerIds.map((id) => tx.get(db.doc(`${C.stores}/${id}`))));
     const stores = new Map<string, DocumentData>();
     for (const s of storeSnaps) {
       const store = s.data();
@@ -143,7 +145,7 @@ export default handler(async (req) => {
     for (const [sellerId, lines] of bySeller) {
       const sub = lines.reduce((n, l) => n + Number(l.lineTotalKes), 0);
       const store = stores.get(sellerId)!;
-      tx.set(db.doc(`sellerOrders/${orderRef.id}_${sellerId}`), {
+      tx.set(db.doc(`${C.sellerOrders}/${orderRef.id}_${sellerId}`), {
         orderId: orderRef.id, sellerId, customerId: uid, storeName: store.name ?? "",
         pickupAddress: fulfilment === "PICKUP" ? store.pickupAddress ?? store.location ?? "" : "",
         ...customer, fulfilment, paymentMethod, items: lines,
@@ -153,15 +155,21 @@ export default handler(async (req) => {
     }
 
     for (const [productId, variants] of variantState) {
-      tx.update(db.doc(`products/${productId}`), { variants, updatedAt: now });
+      const sold = items.filter((i) => i.productId === productId).reduce((n, i) => n + i.qty, 0);
+      tx.update(db.doc(`${C.products}/${productId}`), { variants, salesCount: FieldValue.increment(sold), updatedAt: now });
     }
-    return { totalKes: total };
+    return { totalKes: total, sellerIds: [...bySeller.keys()] };
   });
 
-  if (paymentMethod === "COD") return { orderId: orderRef.id };
+  if (paymentMethod === "COD") {
+    const short = orderRef.id.slice(-8);
+    await notifyMany(orderSellers, "New order", `Order #${short} (cash on delivery) is waiting for you to accept.`, "/seller/orders");
+    await notify(uid, "Order placed", `Order #${short} is confirmed. Pay cash when it arrives.`, `/account/orders/${orderRef.id}`);
+    return { orderId: orderRef.id };
+  }
 
   // ---- M-PESA: send the STK push; if it fails, cancel and release stock ----
-  const paymentRef = db.collection("payments").doc();
+  const paymentRef = db.collection(C.payments).doc();
   await paymentRef.set({
     type: "ORDER", orderId: orderRef.id, customerId: uid, amountKes: totalKes, phone: customer.phone,
     status: "INITIATED", createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp()
