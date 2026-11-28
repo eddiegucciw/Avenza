@@ -12,7 +12,10 @@ The browser talks to Firebase directly for reading data, and to small **Vercel A
 - Images: everything, photos included, is stored in **Cloud Firestore**. Firebase Storage is not used, so the free Spark plan works. Photos are resized and compressed in the browser; each product keeps a small cover and thumbnail on the product, and its gallery (up to 6 photos) in `productImages/{productId}`.
 - Security: server-calculated totals, stock reserved inside a Firestore transaction, failed payments release stock, idempotent M-PESA callback with a secret URL and amount check, strict Firestore rules, roles changeable only on the server.
 
-**Not built yet:** chat, notifications, reviews, favourites, App Check, automated tests, subscription expiry reminders.
+- Design: dark theme with AVENZA gold, bottom tab bar (Home, Categories, Wishlist, Account, More), wishlist and in-app notifications.
+- Sample data: Admin → Settings → **Load sample data** adds 10 sample products from a sample store; **Remove all sample data** deletes only those.
+
+**Not built yet:** chat, reviews, App Check, automated tests, subscription expiry reminders.
 
 ## Project layout
 
@@ -25,9 +28,23 @@ api/                 Vercel serverless routes (server-only, uses firebase-admin)
   seller/            order-status.ts (fulfilment)
   admin/             applications.ts, products.ts
 src/                 React app
-scripts/make-admin.mjs
+scripts/              make-admin, android-assets (icons), brand-assets (design photos)
+public/design.png     your design image — cropped into public/brand/ on every build
 firestore.rules, firestore.indexes.json, firebase.json, vercel.json
 ```
+
+## Design photos
+
+The hero, promo, category and sample-product photos are cut from your design image. Upload it once as **`public/design.png`** (the 852 × 1846 px home-screen design). Before every build, `scripts/brand-assets.mjs` crops it into `public/brand/`. Without the file the app still works, just without those photos.
+
+## Sharing one Firebase project with other apps
+
+AVENZA can live in the same Firebase project and Firestore database as your other apps:
+
+- Every AVENZA collection starts with `avenza_` (see `src/lib/collections.ts`), so nothing clashes with other apps' data.
+- Firebase Authentication is shared: one email/password account works across your apps that use this project. AVENZA keeps its own profile and role in `avenza_users`.
+- **Rules:** Firestore has one rules file per database. Deploying `firestore.rules` replaces the rules of your other apps. Either paste the block between `AVENZA START` and `AVENZA END` into Firebase console → Firestore → Rules next to your existing rules, or copy your other apps' rules into the `OTHER PROJECTS` section of `firestore.rules` before deploying.
+- **Indexes:** `firebase deploy --only firestore:indexes` adds AVENZA's indexes. If it asks to delete indexes that aren't in the file, answer **No**, because those belong to your other apps.
 
 ## 1. Firebase setup
 
@@ -36,13 +53,13 @@ firestore.rules, firestore.indexes.json, firebase.json, vercel.json
 3. **Firestore Database** → create (production mode).
 4. Project settings → **Your apps** → add a Web app → copy the config into the `VITE_FIREBASE_*` variables.
 5. Project settings → **Service accounts** → *Generate new private key*. Keep the JSON file private.
-6. Deploy rules and indexes from your computer:
+6. Add the rules (see the section above), then deploy the indexes from your computer:
 
    ```bash
    npm install -g firebase-tools
    firebase login
    firebase use --add            # pick your project
-   firebase deploy --only firestore:rules,firestore:indexes
+   firebase deploy --only firestore:indexes      # answer No if asked to delete other indexes
    ```
 
 ## 2. Deploy to Vercel
@@ -82,6 +99,8 @@ The Android app (Capacitor 8, package `com.avenza.marketplace`) opens your live 
 1. In GitHub → **Settings → Secrets and variables → Actions → Variables**, add `APP_URL` (your Vercel URL).
 2. Push to `main` or run **Actions → Android build → Run workflow**.
 3. Download **avenza-debug-apk** from the finished run and install it on your phone.
+
+The launcher icon and splash screen are generated from the AVENZA logo by `scripts/android-assets.mjs`, which runs automatically after `npx cap sync android`.
 
 For Play Store releases, create a keystore once (`keytool -genkey -v -keystore avenza.jks -keyalg RSA -keysize 2048 -validity 10000 -alias avenza`) and add these **secrets**: `ANDROID_KEYSTORE_BASE64` (output of `base64 -w0 avenza.jks`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. The workflow then also builds a signed APK and AAB. Never commit the keystore.
 
