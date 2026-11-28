@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
+import { sendPasswordResetEmail } from "firebase/auth";
+import { auth } from "@/lib/firebase";
 import { login } from "@/features/auth/auth-service";
 
 export default function Login() {
@@ -8,6 +10,16 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [info, setInfo] = useState<string | null>(null);
+
+  async function reset() {
+    setError(null); setInfo(null);
+    if (!email) { setError("Enter your email above first."); return; }
+    try {
+      await sendPasswordResetEmail(auth, email);
+      setInfo("If an account exists for that email, a reset link is on its way.");
+    } catch (e: any) { setError(e.message ?? "Could not send reset email"); }
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -28,12 +40,16 @@ export default function Login() {
           onChange={e => setPassword(e.target.value)}
           className="w-full border border-obsidian/15 bg-white px-4 py-3 outline-none focus:border-champagne" />
         {error && <p className="text-sm text-red-600">{error}</p>}
+        {info && <p className="text-sm text-green-700">{info}</p>}
         <button disabled={busy}
           className="w-full bg-obsidian text-ivory py-3 text-sm tracking-wide hover:bg-champagne transition-colors disabled:opacity-60">
           {busy ? "Signing in…" : "Sign in"}
         </button>
       </form>
-      <p className="mt-6 text-sm text-stone">
+      <button type="button" onClick={reset} className="mt-4 text-sm text-stone underline hover:text-champagne">
+        Forgot password?
+      </button>
+      <p className="mt-4 text-sm text-stone">
         No account? <Link to="/register" className="underline hover:text-champagne">Create one</Link>
       </p>
     </section>

@@ -58,7 +58,14 @@ export interface Store {
   description: string;
   location: string;
   logoUrl?: string;
+  coverUrl?: string;
+  pickupAddress?: string;
   fulfilmentMethods: ("DELIVERY" | "PICKUP" | "SELLER_DELIVERY")[];
+  suspended?: boolean;
+  subscriptionStatus?: "NONE" | "ACTIVE";
+  subscriptionExpiresAt?: Timestamp | null;
+  subscriptionPlanName?: string | null;
+  productLimit?: number;
 }
 
 export interface SellerApplication {
@@ -70,6 +77,8 @@ export interface SellerApplication {
   storeName: string;
   storeDescription: string;
   businessLocation: string;
+  verificationInfo?: string;
+  logoUrl?: string;
   status: "PENDING" | "APPROVED" | "REJECTED" | "SUSPENDED";
   rejectionReason?: string;
   createdAt: Timestamp;
@@ -88,9 +97,13 @@ export interface Subscription {
   subId: string;
   sellerId: string;
   planId: string;
+  planName: string;
+  priceKes: number;
+  durationDays: number;
   status: "PENDING" | "ACTIVE" | "EXPIRED" | "CANCELLED" | "PAYMENT_FAILED";
-  startedAt: Timestamp | null;
+  startsAt: Timestamp | null;
   expiresAt: Timestamp | null;
+  createdAt: Timestamp;
 }
 
 export interface OrderItem {
@@ -120,24 +133,46 @@ export interface Order {
   subtotalKes: number;
   deliveryKes: number;
   totalKes: number;
-  paymentStatus: "UNPAID" | "PAID" | "REFUNDED";
-  status: "PENDING_PAYMENT" | "CONFIRMED" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "CANCELLED";
+  paymentStatus: PaymentStatus;
+  status: OrderStatus;
+  items: OrderItem[];
   sellerIds: string[];
+  cancelReason?: string;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
 
+export type PaymentStatus = "UNPAID" | "PENDING" | "PAID" | "FAILED";
+export type OrderStatus =
+  | "PENDING_PAYMENT" | "CONFIRMED" | "PROCESSING" | "READY_FOR_PICKUP"
+  | "SHIPPED" | "OUT_FOR_DELIVERY" | "DELIVERED" | "CANCELLED";
+
 export interface SellerOrder {
-  sellerOrderId: string;
   orderId: string;
   sellerId: string;
   customerId: string;
+  storeName: string;
+  customerName: string;
+  phone: string;
+  deliveryAddress: string;
+  county: string;
+  town: string;
+  deliveryInstructions: string;
+  pickupAddress: string;
+  fulfilment: "DELIVERY" | "PICKUP";
+  paymentMethod: "MPESA" | "COD";
   items: OrderItem[];
   subtotalKes: number;
   deliveryKes: number;
   totalKes: number;
-  status: "PENDING_PAYMENT" | "CONFIRMED" | "PROCESSING" | "READY_FOR_PICKUP" | "SHIPPED" | "OUT_FOR_DELIVERY" | "DELIVERED" | "CANCELLED";
-  paymentStatus: "UNPAID" | "PAID" | "REFUNDED";
+  status: OrderStatus;
+  paymentStatus: PaymentStatus;
+  refundDue?: boolean;
   createdAt: Timestamp;
   updatedAt: Timestamp;
+}
+
+export interface PlatformSettings {
+  deliveryFeeKes?: number;
+  codEnabled?: boolean;
 }
