@@ -1,5 +1,7 @@
 import { db, FieldValue, Timestamp } from "./firebase-admin.js";
 import { releaseUnpaidOrder } from "./orders.js";
+import { notify, notifyMany } from "./notify.js";
+import { C } from "./collections.js";
 
 const FINAL = ["SUCCESSFUL", "FAILED", "CANCELLED", "EXPIRED"];
 
@@ -18,9 +20,9 @@ export interface PaymentOutcome {
 }
 
 async function findPayment(checkoutRequestId: string) {
-  for (const collection of ["payments", "subscriptionPayments"] as const) {
+  for (const collection of [C.payments, C.subscriptionPayments]) {
     const q = await db.collection(collection).where("checkoutRequestId", "==", checkoutRequestId).limit(1).get();
-    if (!q.empty) return { ref: q.docs[0].ref, kind: collection === "payments" ? "ORDER" : "SUBSCRIPTION" } as const;
+    if (!q.empty) return { ref: q.docs[0].ref, kind: collection === C.payments ? "ORDER" : "SUBSCRIPTION" } as const;
   }
   return null;
 }
@@ -33,7 +35,7 @@ export async function applyPaymentResult(checkoutRequestId: string, outcome: Pay
   const found = await findPayment(checkoutRequestId);
   if (!found) return { status: "UNKNOWN" };
 
-  type TxResult = { status: string; alreadyFinal: boolean; note: string; orderId?: string };
+  type TxResult = { status: string; alreadyFinal: boolean; note: string; orderId?: string; userId?: string; sellerIds?: string[]; planName?: string };
   const result = await db.runTransaction(async (tx): Promise<TxResult> => {
     const paySnap = await tx.get(found.ref);
     const pay = paySnap.data() ?? {};
@@ -65,9 +67,9 @@ export async function applyPaymentResult(checkoutRequestId: string, outcome: Pay
 
     if (found.kind === "ORDER") {
       if (status === "SUCCESSFUL") {
-        const orderRef = db.doc(`orders/${pay.orderId}`);
+        const orderRef = db.doc(`${C.orders}/${pay.orderId}`);
         const orderSnap = await tx.get(orderRef);
-        const parts = await tx.get(db.collection("sellerOrders").where("orderId", "==", pay.orderId));
+        const parts = await tx.get(db.collection(C.sellerOrders).where("orderId", "==", pay.orderId));
         tx.update(found.ref, payUpdate);
         if (orderSnap.get("status") === "PENDING_PAYMENT") {
           tx.update(orderRef, { status: "CONFIRMED", paymentStatus: "PAID", updatedAt: now });
@@ -76,13 +78,13 @@ export async function applyPaymentResult(checkoutRequestId: string, outcome: Pay
       } else {
         tx.update(found.ref, payUpdate);
       }
-      return { status, alreadyFinal: false, note, orderId: pay.orderId as string };
+      return { status, alreadyFinal: false, note, orderId: pay.orderId as string, userId: pay.customerId as string };
     }
 
     // Seller subscription payment
-    const subRef = db.doc(`subscriptions/${pay.subscriptionId}`);
+    const subRef = db.doc(`${C.subscriptions}/${pay.subscriptionId}`);
     if (status === "SUCCESSFUL") {
-      const storeRef = db.doc(`stores/${pay.sellerId}`);
+      const storeRef = db.doc(`${C.stores}/${pay.sellerId}`);
       const [subSnap, storeSnap] = await Promise.all([tx.get(subRef), tx.get(storeRef)]);
       const sub = subSnap.data() ?? {};
       const store = storeSnap.data() ?? {};
@@ -110,12 +112,29 @@ export async function applyPaymentResult(checkoutRequestId: string, outcome: Pay
       tx.update(found.ref, payUpdate);
       tx.update(subRef, { status: status === "CANCELLED" ? "CANCELLED" : "PAYMENT_FAILED", updatedAt: now });
     }
-    return { status, alreadyFinal: false, note };
+    return { status, alreadyFinal: false, note, userId: pay.sellerId as string };
   });
 
   // Release reserved stock when an order payment did not go through.
   if (found.kind === "ORDER" && !result.alreadyFinal && result.status !== "SUCCESSFUL" && result.note !== "AMOUNT_MISMATCH" && result.orderId) {
     await releaseUnpaidOrder(result.orderId, `M-PESA ${result.status.toLowerCase()}`);
+  }
+  // In-app notifications (best-effort).
+  if (!result.alreadyFinal) {
+    if (found.kind === "ORDER" && result.orderId) {
+      const short = result.orderId.slice(-8);
+      if (result.status === "SUCCESSFUL") {
+        const order = await db.doc(`${C.orders}/${result.orderId}`).get();
+        await notify(result.userId, "Payment received", `M-PESA payment for order #${short} was successful.`, `/account/orders/${result.orderId}`);
+        await notifyMany((order.get("sellerIds") as string[]) ?? [], "New paid order", `Order #${short} has been paid. Please accept it.`, "/seller/orders");
+      } else {
+        await notify(result.userId, "Payment not completed", `M-PESA payment for order #${short} didn't go through, so the order was cancelled.`, `/account/orders/${result.orderId}`);
+      }
+    } else if (found.kind === "SUBSCRIPTION") {
+      await notify(result.userId, result.status === "SUCCESSFUL" ? "Subscription active" : "Subscription payment failed",
+        result.status === "SUCCESSFUL" ? "Your AVENZA seller plan is active. You can now publish products." : "Your plan payment didn't go through. Please try again.",
+        "/seller/subscription");
+    }
   }
   return { status: result.status };
 }

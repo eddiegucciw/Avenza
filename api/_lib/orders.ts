@@ -1,5 +1,6 @@
 import type { DocumentSnapshot, Transaction } from "firebase-admin/firestore";
 import { db, FieldValue } from "./firebase-admin.js";
+import { C } from "./collections.js";
 
 export interface LineItem {
   productId: string;
@@ -38,17 +39,18 @@ export function writeRestock(tx: Transaction, productSnaps: DocumentSnapshot[], 
     if (!snap.exists) continue;
     const mine = items.filter((i) => i.productId === snap.id);
     if (!mine.length) continue;
+    const returned = mine.reduce((n, i) => n + i.qty, 0);
     const variants = ((snap.get("variants") as Array<{ variantId: string; stock: number }>) ?? []).map((v) => {
       const back = mine.filter((i) => i.variantId === v.variantId).reduce((n, i) => n + i.qty, 0);
       return back ? { ...v, stock: Number(v.stock ?? 0) + back } : v;
     });
-    tx.update(snap.ref, { variants, updatedAt: FieldValue.serverTimestamp() });
+    tx.update(snap.ref, { variants, salesCount: FieldValue.increment(-returned), updatedAt: FieldValue.serverTimestamp() });
   }
 }
 
 export async function readProducts(tx: Transaction, items: LineItem[]) {
   const ids = [...new Set(items.map((i) => i.productId))];
-  return Promise.all(ids.map((id) => tx.get(db.doc(`products/${id}`))));
+  return Promise.all(ids.map((id) => tx.get(db.doc(`${C.products}/${id}`))));
 }
 
 /**
@@ -57,10 +59,10 @@ export async function readProducts(tx: Transaction, items: LineItem[]) {
  */
 export async function releaseUnpaidOrder(orderId: string, reason: string) {
   await db.runTransaction(async (tx) => {
-    const orderRef = db.doc(`orders/${orderId}`);
+    const orderRef = db.doc(`${C.orders}/${orderId}`);
     const orderSnap = await tx.get(orderRef);
     if (!orderSnap.exists || orderSnap.get("status") !== "PENDING_PAYMENT") return;
-    const sellerOrders = await tx.get(db.collection("sellerOrders").where("orderId", "==", orderId));
+    const sellerOrders = await tx.get(db.collection(C.sellerOrders).where("orderId", "==", orderId));
     const items = (orderSnap.get("items") as LineItem[]) ?? [];
     const productSnaps = await readProducts(tx, items);
 

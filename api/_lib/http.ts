@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { adminAuth, db, FieldValue } from "./firebase-admin.js";
+import { C } from "./collections.js";
 
 export class HttpError extends Error {
   status: number;
@@ -32,7 +33,7 @@ export async function requireUser(req: VercelRequest): Promise<string> {
 }
 
 export async function getProfile(uid: string): Promise<Json | null> {
-  const snap = await db.doc(`users/${uid}`).get();
+  const snap = await db.doc(`${C.users}/${uid}`).get();
   return snap.exists ? (snap.data() as Json) : null;
 }
 
@@ -75,7 +76,7 @@ export function str(v: unknown, max = 200): string {
 }
 
 export async function audit(actorId: string, action: string, targetType: string, targetId: string, details: Json = {}) {
-  await db.collection("auditLogs").add({
+  await db.collection(C.auditLogs).add({
     actorId, action, targetType, targetId, details, createdAt: FieldValue.serverTimestamp()
   });
 }
