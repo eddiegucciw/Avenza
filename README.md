@@ -9,7 +9,8 @@ The browser talks to Firebase directly for reading data, and to small **Vercel A
 - Customers: register, sign in, reset password, browse, search, filter by price, view variants (size/colour with their own stock), cart, checkout with **M-PESA STK Push** or **cash on delivery**, delivery or pickup, live order tracking.
 - Sellers: apply (with logo), get approved, pay a subscription by M-PESA, edit store and fulfilment methods, add products with photos and variants, submit for approval, archive, fulfil orders (accept, ship, deliver, cancel with stock returned, record cash received), see sales.
 - Admins: dashboard with real counts and separate merchandise/subscription revenue, approve/reject/suspend sellers, approve/reject products, create and price plans, set the delivery fee and turn cash on delivery on or off, view users and orders.
-- Security: server-calculated totals, stock reserved inside a Firestore transaction, failed payments release stock, idempotent M-PESA callback with a secret URL and amount check, strict Firestore and Storage rules, roles changeable only on the server.
+- Images: everything, photos included, is stored in **Cloud Firestore**. Firebase Storage is not used, so the free Spark plan works. Photos are resized and compressed in the browser; each product keeps a small cover and thumbnail on the product, and its gallery (up to 6 photos) in `productImages/{productId}`.
+- Security: server-calculated totals, stock reserved inside a Firestore transaction, failed payments release stock, idempotent M-PESA callback with a secret URL and amount check, strict Firestore rules, roles changeable only on the server.
 
 **Not built yet:** chat, notifications, reviews, favourites, App Check, automated tests, subscription expiry reminders.
 
@@ -25,7 +26,7 @@ api/                 Vercel serverless routes (server-only, uses firebase-admin)
   admin/             applications.ts, products.ts
 src/                 React app
 scripts/make-admin.mjs
-firestore.rules, firestore.indexes.json, storage.rules, firebase.json, vercel.json
+firestore.rules, firestore.indexes.json, firebase.json, vercel.json
 ```
 
 ## 1. Firebase setup
@@ -33,23 +34,22 @@ firestore.rules, firestore.indexes.json, storage.rules, firebase.json, vercel.js
 1. Create a project at https://console.firebase.google.com.
 2. **Authentication** → Sign-in method → enable **Email/Password**.
 3. **Firestore Database** → create (production mode).
-4. **Storage** → get started (Firebase now requires the pay-as-you-go **Blaze** plan for Storage; it has a free tier).
-5. Project settings → **Your apps** → add a Web app → copy the config into the `VITE_FIREBASE_*` variables.
-6. Project settings → **Service accounts** → *Generate new private key*. Keep the JSON file private.
-7. Deploy rules and indexes from your computer:
+4. Project settings → **Your apps** → add a Web app → copy the config into the `VITE_FIREBASE_*` variables.
+5. Project settings → **Service accounts** → *Generate new private key*. Keep the JSON file private.
+6. Deploy rules and indexes from your computer:
 
    ```bash
    npm install -g firebase-tools
    firebase login
    firebase use --add            # pick your project
-   firebase deploy --only firestore:rules,firestore:indexes,storage
+   firebase deploy --only firestore:rules,firestore:indexes
    ```
 
 ## 2. Deploy to Vercel
 
 1. Import this GitHub repo at https://vercel.com/new. Vercel detects Vite automatically.
 2. Under **Settings → Environment Variables**, add every variable from `.env.example`:
-   - `VITE_FIREBASE_*` from step 5 above.
+   - `VITE_FIREBASE_*` from step 4 above.
    - `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` from the service-account JSON (`project_id`, `client_email`, `private_key`). Paste the private key including the `-----BEGIN PRIVATE KEY-----` lines.
    - `APP_URL` = your live URL, e.g. `https://avenza.vercel.app`.
    - The `MPESA_*` values (see below). Pick any long random string for `MPESA_CALLBACK_SECRET`.
