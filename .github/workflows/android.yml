@@ -1,1 +1,123 @@
-. 
+name: Android build
+
+# Builds the AVENZA Android app with Capacitor.
+# - Every push to main (and manual runs) produces a debug APK you can install for testing.
+# - If signing secrets are set, it also produces a signed release APK and AAB for the Play Store.
+#
+# One-time setup in GitHub → Settings → Secrets and variables → Actions:
+#   Variables:  APP_URL                    e.g. https://avenza.vercel.app
+#   Secrets (optional, for signed release builds):
+#     ANDROID_KEYSTORE_BASE64   base64 of your .jks file  (base64 -w0 avenza.jks)
+#     ANDROID_KEYSTORE_PASSWORD
+#     ANDROID_KEY_ALIAS
+#     ANDROID_KEY_PASSWORD
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      APP_URL: ${{ vars.APP_URL }}
+      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Check APP_URL is set
+        run: |
+          if [ -z "$APP_URL" ]; then
+            echo "::error::Set the APP_URL repository variable (Settings → Secrets and variables → Actions → Variables) to your Vercel URL."
+            exit 1
+          fi
+          echo "Building app for $APP_URL"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build web assets
+        run: npm run build
+
+      - name: Create Android project (if not committed)
+        run: |
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+
+      - name: Sync Capacitor
+        run: npx cap sync android
+
+      - name: Build debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: avenza-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      # ---------- Signed release (only when signing secrets exist) ----------
+      - name: Decode keystore
+        if: env.HAS_KEYSTORE == 'true'
+        run: echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/avenza.jks"
+
+      - name: Build signed release APK
+        if: env.HAS_KEYSTORE == 'true'
+        run: >
+          npx cap build android
+          --keystorepath "$RUNNER_TEMP/avenza.jks"
+          --keystorepass "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}"
+          --keystorealias "${{ secrets.ANDROID_KEY_ALIAS }}"
+          --keystorealiaspass "${{ secrets.ANDROID_KEY_PASSWORD }}"
+          --androidreleasetype APK
+
+      - name: Build signed release AAB
+        if: env.HAS_KEYSTORE == 'true'
+        run: >
+          npx cap build android
+          --keystorepath "$RUNNER_TEMP/avenza.jks"
+          --keystorepass "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}"
+          --keystorealias "${{ secrets.ANDROID_KEY_ALIAS }}"
+          --keystorealiaspass "${{ secrets.ANDROID_KEY_PASSWORD }}"
+          --androidreleasetype AAB
+
+      - name: Upload release builds
+        if: env.HAS_KEYSTORE == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: avenza-release
+          path: |
+            android/app/build/outputs/apk/release/*.apk
+            android/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: warn
+
+      - name: Remove keystore
+        if: always() && env.HAS_KEYSTORE == 'true'
+        run: rm -f "$RUNNER_TEMP/avenza.jks"
