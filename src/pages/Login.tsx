@@ -1,1 +1,41 @@
+import { useState } from "react";
+import { useNavigate, Link } from "react-router-dom";
+import { login } from "@/features/auth/auth-service";
 
+export default function Login() {
+  const nav = useNavigate();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true); setError(null);
+    try { await login(email, password); nav("/"); }
+    catch (e: any) { setError(e.message ?? "Login failed"); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <section className="max-w-md mx-auto px-6 py-20">
+      <h1 className="font-display text-4xl mb-8">Sign in</h1>
+      <form onSubmit={submit} className="space-y-4">
+        <input required type="email" placeholder="Email" value={email}
+          onChange={e => setEmail(e.target.value)}
+          className="w-full border border-obsidian/15 bg-white px-4 py-3 outline-none focus:border-champagne" />
+        <input required type="password" placeholder="Password" value={password}
+          onChange={e => setPassword(e.target.value)}
+          className="w-full border border-obsidian/15 bg-white px-4 py-3 outline-none focus:border-champagne" />
+        {error && <p className="text-sm text-red-600">{error}</p>}
+        <button disabled={busy}
+          className="w-full bg-obsidian text-ivory py-3 text-sm tracking-wide hover:bg-champagne transition-colors disabled:opacity-60">
+          {busy ? "Signing in…" : "Sign in"}
+        </button>
+      </form>
+      <p className="mt-6 text-sm text-stone">
+        No account? <Link to="/register" className="underline hover:text-champagne">Create one</Link>
+      </p>
+    </section>
+  );
+}
