@@ -46,10 +46,11 @@ export default function AdminProducts() {
         <div className="space-y-4">
           {products.data.map((p) => (
             <div key={p.id} className="border border-obsidian/10 p-6 bg-white flex flex-col md:flex-row gap-6">
-              <div className="flex gap-2">
-                {p.images?.slice(0, 3).map((img, i) => (
-                  <img key={i} src={img.url} alt="" className="w-24 h-32 object-cover bg-ivory" />
-                ))}
+              <div className="shrink-0">
+                {p.coverImage && <img src={p.coverImage} alt="" className="w-32 h-44 object-cover bg-ivory" />}
+                <a href={`/product/${p.id}`} target="_blank" rel="noreferrer" className="block text-xs text-stone underline mt-1">
+                  View all {p.imageCount ?? 1} photos
+                </a>
               </div>
               <div className="flex-1 text-sm">
                 <p className="font-display text-2xl">{p.name}</p>

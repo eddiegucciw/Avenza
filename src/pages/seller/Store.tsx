@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { doc, getDoc, updateDoc, serverTimestamp } from "firebase/firestore";
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
-import { db, storage } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
+import { compressImage, LIMITS } from "@/lib/images";
 import { useAuth } from "@/hooks/useAuth";
 import { slugify } from "@/lib/utils";
 import { Store } from "@/types";
@@ -41,12 +41,12 @@ export default function SellerStore() {
     if (!file || !user) return;
     setBusy(true); setError(null);
     try {
-      const r = ref(storage, `stores/${user.uid}/${kind}-${Date.now()}-${file.name}`);
-      await uploadBytes(r, file, { contentType: file.type });
-      const url = await getDownloadURL(r);
-      setForm((f) => ({ ...f, [kind]: url }));
+      // Saved as a compressed image inside the store document in Firestore.
+      const data = await compressImage(file, kind === "logoUrl" ? LIMITS.logo : LIMITS.storeCover);
+      setForm((f) => ({ ...f, [kind]: data }));
+      setMsg("Image ready — press Save store to keep it.");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Upload failed (images must be under 5 MB).");
+      setError(e instanceof Error ? e.message : "Couldn't use that image.");
     } finally {
       setBusy(false);
     }

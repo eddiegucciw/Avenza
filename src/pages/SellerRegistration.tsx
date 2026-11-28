@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
-import { db, storage } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
+import { compressImage, LIMITS } from "@/lib/images";
 import { useAuth } from "@/hooks/useAuth";
 import { SellerApplication } from "@/types";
 
@@ -59,12 +59,8 @@ export default function SellerRegistration() {
     e.preventDefault();
     setBusy(true); setError(null);
     try {
-      let logoUrl = "";
-      if (logo) {
-        const r = ref(storage, `applications/${user!.uid}/logo-${Date.now()}-${logo.name}`);
-        await uploadBytes(r, logo, { contentType: logo.type });
-        logoUrl = await getDownloadURL(r);
-      }
+      // The logo is compressed and stored inside the application document.
+      const logoUrl = logo ? await compressImage(logo, LIMITS.logo) : "";
       await setDoc(doc(db, "sellerApplications", user!.uid), {
         userId: user!.uid,
         email: profile?.email ?? user!.email ?? "",
@@ -102,7 +98,7 @@ export default function SellerRegistration() {
         <input required placeholder="Business location (town, county)" value={form.businessLocation} onChange={set("businessLocation")} className={field} />
         <input placeholder="Business registration no. or KRA PIN (optional)" value={form.verificationInfo} onChange={set("verificationInfo")} className={field} />
         <label className="block text-sm">
-          <span className="block text-stone mb-1">Store logo (optional, under 5 MB)</span>
+          <span className="block text-stone mb-1">Store logo (optional)</span>
           <input type="file" accept="image/*" onChange={(e) => setLogo(e.target.files?.[0] ?? null)} />
         </label>
         {error && <p className="text-sm text-red-600">{error}</p>}
