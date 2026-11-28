@@ -5,6 +5,7 @@ import { db } from "@/lib/firebase";
 import { compressImage, LIMITS, sizeOf } from "@/lib/images";
 import { useAuth } from "@/hooks/useAuth";
 import { Product, ProductImages, ProductVariant } from "@/types";
+import { C } from "@/lib/collections";
 
 const CATEGORIES = ["mens-fashion", "womens-fashion", "childrens-fashion", "teen-fashion", "shoes", "sneakers", "accessories", "sportswear"];
 const field = "w-full border border-obsidian/15 bg-white px-4 py-3 outline-none focus:border-champagne";
@@ -32,8 +33,8 @@ export default function SellerProductForm() {
     (async () => {
       try {
         const [snap, imgs] = await Promise.all([
-          getDoc(doc(db, "products", productId!)),
-          getDoc(doc(db, "productImages", productId!))
+          getDoc(doc(db, C.products, productId!)),
+          getDoc(doc(db, C.productImages, productId!))
         ]);
         if (!snap.exists()) return;
         const p = snap.data() as Product;
@@ -109,7 +110,7 @@ export default function SellerProductForm() {
         ? await Promise.all([compressImage(photos[0], LIMITS.cover), compressImage(photos[0], LIMITS.thumb)])
         : ["", ""];
 
-      const productRef = editing ? doc(db, "products", productId!) : doc(collection(db, "products"));
+      const productRef = editing ? doc(db, C.products, productId!) : doc(collection(db, C.products));
       const payload = {
         sellerId: user.uid,
         storeId: user.uid,
@@ -130,8 +131,8 @@ export default function SellerProductForm() {
 
       const batch = writeBatch(db);
       if (editing) batch.update(productRef, payload);
-      else batch.set(productRef, { ...payload, createdAt: serverTimestamp() });
-      batch.set(doc(db, "productImages", productRef.id), { sellerId: user.uid, images: photos, updatedAt: serverTimestamp() });
+      else batch.set(productRef, { ...payload, salesCount: 0, createdAt: serverTimestamp() });
+      batch.set(doc(db, C.productImages, productRef.id), { sellerId: user.uid, images: photos, updatedAt: serverTimestamp() });
       await batch.commit();
       nav("/seller/products");
     } catch (e) {
@@ -149,7 +150,7 @@ export default function SellerProductForm() {
   }
 
   return (
-    <section className="max-w-2xl mx-auto px-6 py-16">
+    <section className="max-w-2xl mx-auto px-4 md:px-6 py-6 md:py-12">
       <h1 className="font-display text-4xl mb-2">{editing ? "Edit product" : "New product"}</h1>
       <p className="text-sm text-stone mb-8">
         Every new listing and every edit is reviewed by AVENZA before it appears in the shop.
@@ -182,10 +183,10 @@ export default function SellerProductForm() {
             {photos.map((src, i) => (
               <div key={i} className="relative aspect-[3/4] bg-white overflow-hidden group">
                 <img src={src} alt="" className="w-full h-full object-cover" />
-                {i === 0 && <span className="absolute top-1 left-1 bg-obsidian text-ivory text-[10px] px-1.5 py-0.5">COVER</span>}
+                {i === 0 && <span className="absolute top-1 left-1 bg-gold text-ink font-semibold rounded-full text-[10px] px-1.5 py-0.5">COVER</span>}
                 <div className="absolute bottom-0 inset-x-0 flex justify-between bg-white/90 text-xs">
                   <button type="button" onClick={() => movePhoto(i, -1)} className="px-2 py-1" aria-label="Move left">←</button>
-                  <button type="button" onClick={() => setPhotos((ps) => ps.filter((_, j) => j !== i))} className="px-2 py-1 text-red-700">Remove</button>
+                  <button type="button" onClick={() => setPhotos((ps) => ps.filter((_, j) => j !== i))} className="px-2 py-1 text-red-400">Remove</button>
                   <button type="button" onClick={() => movePhoto(i, 1)} className="px-2 py-1" aria-label="Move right">→</button>
                 </div>
               </div>
@@ -207,27 +208,27 @@ export default function SellerProductForm() {
                 <input placeholder="SKU" value={v.sku} onChange={(e) => updateVariant(v.variantId, { sku: e.target.value })} className={small} />
                 <input type="number" min="0" placeholder="Stock" value={v.stock} onChange={(e) => updateVariant(v.variantId, { stock: Number(e.target.value) })} className={small} />
                 <button type="button" onClick={() => setVariants((vs) => vs.filter((x) => x.variantId !== v.variantId))}
-                  className="text-stone hover:text-red-600 text-sm">✕</button>
+                  className="text-stone hover:text-red-400 text-sm">✕</button>
               </div>
             ))}
           </div>
         </div>
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        {error && <p className="text-sm text-red-400">{error}</p>}
 
         <div className="flex gap-3">
           {editing && (
             <button type="button" disabled={busy} onClick={(e) => submit(e, "ARCHIVED")}
-              className="border border-red-200 text-red-700 px-4 py-3 text-sm hover:border-red-500">
+              className="border border-red-400/40 text-red-400 px-4 py-3 text-sm hover:border-red-500">
               Archive
             </button>
           )}
           <button type="button" disabled={busy} onClick={(e) => submit(e, "DRAFT")}
-            className="flex-1 border border-obsidian/20 py-3 text-sm tracking-wide hover:bg-ivory">
+            className="flex-1 border border-obsidian/20 rounded-full py-3 text-sm tracking-wide hover:bg-ivory">
             Save draft
           </button>
           <button type="submit" disabled={busy}
-            className="flex-1 bg-obsidian text-ivory py-3 text-sm tracking-wide hover:bg-champagne transition-colors disabled:opacity-60">
+            className="flex-1 bg-gold text-ink font-semibold rounded-full py-3 text-sm tracking-wide hover:bg-gold-light transition-colors disabled:opacity-60">
             {busy ? "Saving…" : "Submit for approval"}
           </button>
         </div>

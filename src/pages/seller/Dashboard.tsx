@@ -5,6 +5,7 @@ import { db } from "@/lib/firebase";
 import { useAuth } from "@/hooks/useAuth";
 import { Store } from "@/types";
 import { kes } from "@/lib/utils";
+import { C } from "@/lib/collections";
 
 const OPEN = ["CONFIRMED", "PROCESSING", "READY_FOR_PICKUP", "SHIPPED", "OUT_FOR_DELIVERY"];
 
@@ -18,11 +19,11 @@ export default function SellerDashboard() {
     queryFn: async () => {
       const mine = where("sellerId", "==", uid);
       const [storeSnap, products, live, open, paid] = await Promise.all([
-        getDoc(doc(db, "stores", uid!)),
-        getCountFromServer(query(collection(db, "products"), mine)),
-        getCountFromServer(query(collection(db, "products"), mine, where("status", "==", "PUBLISHED"))),
-        getCountFromServer(query(collection(db, "sellerOrders"), mine, where("status", "in", OPEN))),
-        getAggregateFromServer(query(collection(db, "sellerOrders"), mine, where("paymentStatus", "==", "PAID")),
+        getDoc(doc(db, C.stores, uid!)),
+        getCountFromServer(query(collection(db, C.products), mine)),
+        getCountFromServer(query(collection(db, C.products), mine, where("status", "==", "PUBLISHED"))),
+        getCountFromServer(query(collection(db, C.sellerOrders), mine, where("status", "in", OPEN))),
+        getAggregateFromServer(query(collection(db, C.sellerOrders), mine, where("paymentStatus", "==", "PAID")),
           { total: sum("totalKes") })
       ]);
       return {
@@ -52,7 +53,7 @@ export default function SellerDashboard() {
   );
 
   return (
-    <section className="max-w-container mx-auto px-6 py-16">
+    <section className="max-w-container mx-auto px-4 md:px-6 py-6 md:py-12">
       <h1 className="font-display text-4xl mb-2">Seller dashboard</h1>
       <p className="text-stone mb-6">Welcome back, {profile?.fullName}.</p>
 
