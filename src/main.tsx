@@ -16,11 +16,11 @@ const missing = REQUIRED.filter((k) => !import.meta.env[k]);
 
 function Problem({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24, fontFamily: "system-ui, sans-serif", background: "#F4F0E8", color: "#171717" }}>
+    <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24, fontFamily: "system-ui, sans-serif", background: "#0B0B0D", color: "#F5F5F7" }}>
       <div style={{ maxWidth: 560 }}>
-        <p style={{ letterSpacing: "0.3em", fontSize: 22, marginBottom: 16 }}>AVENZA</p>
+        <p style={{ letterSpacing: "0.3em", fontSize: 22, marginBottom: 16, color: "#F5B52E" }}>AVENZA</p>
         <h1 style={{ fontSize: 20, marginBottom: 12 }}>{title}</h1>
-        <div style={{ color: "#555", lineHeight: 1.6, fontSize: 15 }}>{children}</div>
+        <div style={{ color: "#A1A1AA", lineHeight: 1.6, fontSize: 15 }}>{children}</div>
       </div>
     </div>
   );
