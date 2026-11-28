@@ -1,3 +1,32 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+  html { color-scheme: dark; -webkit-tap-highlight-color: transparent; }
+  body { background: #0B0B0D; color: #F5F5F7; }
+  .font-display { font-weight: 700; letter-spacing: -0.01em; }
+  input, select, textarea { color: #F5F5F7; }
+  input::placeholder, textarea::placeholder { color: #8A8A93; }
+  select option { background: #17171B; color: #F5F5F7; }
+  input[type="file"] { color: #A1A1AA; font-size: 0.875rem; }
+  input[type="file"]::file-selector-button {
+    margin-right: 0.75rem; border: 0; border-radius: 9999px; padding: 0.45rem 1rem;
+    background: #F5B52E; color: #0B0B0D; font-weight: 600; cursor: pointer;
+  }
+  input[type="checkbox"] { accent-color: #F5B52E; }
+}
+
+@layer components {
+  /* Rounded, softer surfaces to match the design */
+  .border.bg-white, input.bg-white, select.bg-white, textarea.bg-white { border-radius: 0.875rem; }
+  .btn-gold {
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-gold px-6 py-3 font-semibold text-ink shadow-gold transition-colors hover:bg-gold-light;
+  }
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-full border border-obsidian/40 px-5 py-2 text-sm font-medium transition-colors hover:border-gold hover:text-gold;
+  }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .no-scrollbar { scrollbar-width: none; }
+  .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+}

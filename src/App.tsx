@@ -1,7 +1,7 @@
 import { Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "./hooks/useAuth";
 import { Header } from "./components/Header";
-import { Footer } from "./components/Footer";
+import { BottomNav } from "./components/BottomNav";
 import Home from "./pages/Home";
 import Shop from "./pages/Shop";
 import ProductDetail from "./pages/ProductDetail";
@@ -27,6 +27,10 @@ import AdminPlans from "./pages/admin/Plans";
 import AdminUsers from "./pages/admin/Users";
 import AdminSettings from "./pages/admin/Settings";
 import NotFound from "./pages/NotFound";
+import Categories from "./pages/Categories";
+import Wishlist from "./pages/Wishlist";
+import More from "./pages/More";
+import Notifications from "./pages/Notifications";
 
 function RequireAuth({ children }: { children: JSX.Element }) {
   const { user, loading } = useAuth();
@@ -48,7 +52,7 @@ export default function App() {
     <AuthProvider>
       <div className="min-h-screen flex flex-col">
         <Header />
-        <main className="flex-1">
+        <main className="flex-1 pb-24 md:pb-12">
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/shop" element={<Shop />} />
@@ -56,6 +60,10 @@ export default function App() {
             <Route path="/search" element={<Shop />} />
             <Route path="/product/:productId" element={<ProductDetail />} />
             <Route path="/cart" element={<Cart />} />
+            <Route path="/categories" element={<Categories />} />
+            <Route path="/wishlist" element={<Wishlist />} />
+            <Route path="/more" element={<More />} />
+            <Route path="/notifications" element={<RequireAuth><Notifications /></RequireAuth>} />
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
             <Route path="/seller-registration" element={<SellerRegistration />} />
@@ -86,7 +94,7 @@ export default function App() {
             <Route path="*" element={<NotFound />} />
           </Routes>
         </main>
-        <Footer />
+        <BottomNav />
       </div>
     </AuthProvider>
   );
