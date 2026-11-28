@@ -12,7 +12,7 @@ name: Android build
 #     ANDROID_KEY_ALIAS
 #     ANDROID_KEY_PASSWORD
 
-on:
+on: 
   push:
     branches: [main]
   workflow_dispatch:
