@@ -5,6 +5,7 @@ import { db } from "@/lib/firebase";
 import { compressImage, LIMITS } from "@/lib/images";
 import { useAuth } from "@/hooks/useAuth";
 import { SellerApplication } from "@/types";
+import { C } from "@/lib/collections";
 
 const field = "w-full border border-obsidian/15 bg-white px-4 py-3 outline-none focus:border-champagne";
 
@@ -24,7 +25,7 @@ export default function SellerRegistration() {
 
   useEffect(() => {
     if (!user) return;
-    getDoc(doc(db, "sellerApplications", user.uid))
+    getDoc(doc(db, C.sellerApplications, user.uid))
       .then((s) => setExisting(s.exists() ? (s.data() as SellerApplication) : null))
       .catch(() => setExisting(null));
   }, [user]);
@@ -44,7 +45,7 @@ export default function SellerRegistration() {
   if (existing === undefined) return <div className="p-20 text-center text-stone">Loading…</div>;
   if (existing && existing.status !== "REJECTED") {
     return (
-      <section className="max-w-md mx-auto px-6 py-20 text-center">
+      <section className="max-w-md mx-auto px-4 md:px-6 py-8 md:py-16 text-center">
         <h1 className="font-display text-3xl mb-4">Application {existing.status.toLowerCase()}</h1>
         <p className="text-stone">
           {existing.status === "PENDING"
@@ -61,7 +62,7 @@ export default function SellerRegistration() {
     try {
       // The logo is compressed and stored inside the application document.
       const logoUrl = logo ? await compressImage(logo, LIMITS.logo) : "";
-      await setDoc(doc(db, "sellerApplications", user!.uid), {
+      await setDoc(doc(db, C.sellerApplications, user!.uid), {
         userId: user!.uid,
         email: profile?.email ?? user!.email ?? "",
         ...form,
@@ -82,11 +83,11 @@ export default function SellerRegistration() {
     setForm((f) => ({ ...f, [k]: e.target.value }));
 
   return (
-    <section className="max-w-xl mx-auto px-6 py-16">
+    <section className="max-w-xl mx-auto px-4 md:px-6 py-6 md:py-12">
       <h1 className="font-display text-4xl mb-2">Become a seller</h1>
       <p className="text-stone mb-8">Tell us about your store. An administrator reviews every application.</p>
       {existing?.status === "REJECTED" && (
-        <p className="text-sm text-red-700 border border-red-200 bg-white p-4 mb-6">
+        <p className="text-sm text-red-400 border border-red-400/40 bg-white p-4 mb-6">
           Your previous application was not approved{existing.rejectionReason ? `: ${existing.rejectionReason}` : "."} You can update it and apply again.
         </p>
       )}
@@ -101,9 +102,9 @@ export default function SellerRegistration() {
           <span className="block text-stone mb-1">Store logo (optional)</span>
           <input type="file" accept="image/*" onChange={(e) => setLogo(e.target.files?.[0] ?? null)} />
         </label>
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        {error && <p className="text-sm text-red-400">{error}</p>}
         <button disabled={busy}
-          className="w-full bg-obsidian text-ivory py-3 text-sm tracking-wide hover:bg-champagne transition-colors disabled:opacity-60">
+          className="w-full bg-gold text-ink font-semibold rounded-full py-3 text-sm tracking-wide hover:bg-gold-light transition-colors disabled:opacity-60">
           {busy ? "Submitting…" : "Submit application"}
         </button>
       </form>
