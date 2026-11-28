@@ -26,7 +26,7 @@ export default function ProductDetail() {
   });
 
   useEffect(() => {
-    if (product && product.variants.length > 0) setVariant(product.variants[0]);
+    if (product && product.variants.length > 0) setVariant(product.variants.find(v => v.stock > 0) ?? product.variants[0]);
   }, [product]);
 
   if (isLoading) return <div className="p-20 text-center text-stone">Loading…</div>;
@@ -96,7 +96,7 @@ export default function ProductDetail() {
 
         <div className="flex items-center gap-3 mb-6">
           <label className="text-sm text-stone">Qty</label>
-          <input type="number" min="1" value={qty} onChange={e => setQty(Math.max(1, Number(e.target.value)))}
+          <input type="number" min="1" value={qty} max={variant?.stock ?? 1} onChange={e => setQty(Math.min(Math.max(1, Number(e.target.value) || 1), Math.max(1, variant?.stock ?? 1)))}
             className="border border-obsidian/15 bg-white px-3 py-2 w-20 outline-none focus:border-champagne" />
         </div>
 

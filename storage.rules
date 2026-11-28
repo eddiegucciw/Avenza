@@ -1,1 +1,35 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() { return request.auth != null; }
+    function isImage() {
+      return request.resource.size < 5 * 1024 * 1024 && request.resource.contentType.matches('image/.*');
+    }
+    function isAdmin() {
+      return signedIn() && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
 
+    // Product photos and store logos/covers: public to view, only the owner may upload.
+    match /products/{ownerId}/{file} {
+      allow read: if true;
+      allow create, update: if signedIn() && request.auth.uid == ownerId && isImage();
+      allow delete: if signedIn() && request.auth.uid == ownerId;
+    }
+    match /stores/{ownerId}/{file} {
+      allow read: if true;
+      allow create, update: if signedIn() && request.auth.uid == ownerId && isImage();
+      allow delete: if signedIn() && request.auth.uid == ownerId;
+    }
+
+    // Seller application uploads: private to the applicant and admins.
+    match /applications/{ownerId}/{file} {
+      allow read: if signedIn() && (request.auth.uid == ownerId || isAdmin());
+      allow create, update: if signedIn() && request.auth.uid == ownerId && isImage();
+      allow delete: if signedIn() && request.auth.uid == ownerId;
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,61 +1,71 @@
 import { useQuery } from "@tanstack/react-query";
-import { collection, getDocs, query, where } from "firebase/firestore";
+import { collection, getAggregateFromServer, getCountFromServer, query, sum, where, QueryConstraint } from "firebase/firestore";
 import { Link } from "react-router-dom";
 import { db } from "@/lib/firebase";
+import { kes } from "@/lib/utils";
 
-async function count(col: string, ...clauses: any[]) {
-  const snap = await getDocs(query(collection(db, col), ...clauses));
-  return snap.size;
-}
+const count = async (col: string, ...clauses: QueryConstraint[]) =>
+  (await getCountFromServer(query(collection(db, col), ...clauses))).data().count;
+
+const total = async (col: string) =>
+  (await getAggregateFromServer(query(collection(db, col), where("status", "==", "SUCCESSFUL")), { t: sum("amountKes") })).data().t ?? 0;
 
 export default function AdminDashboard() {
-  const stats = useQuery({
+  const { data: s } = useQuery({
     queryKey: ["admin-stats"],
-    queryFn: async () => ({
-      users: await count("users"),
-      sellers: await count("users", where("role", "==", "seller")),
-      applications: await count("sellerApplications", where("status", "==", "PENDING")),
-      products: await count("products"),
-      pendingProducts: await count("products", where("status", "==", "PENDING_APPROVAL")),
-      orders: await count("orders")
-    })
+    queryFn: async () => {
+      const [users, sellers, applications, live, pendingProducts, orders, activeSubs, merch, subs, payOk, payAll] = await Promise.all([
+        count("users"),
+        count("users", where("role", "==", "seller")),
+        count("sellerApplications", where("status", "==", "PENDING")),
+        count("products", where("status", "==", "PUBLISHED")),
+        count("products", where("status", "==", "PENDING_APPROVAL")),
+        count("orders"),
+        count("subscriptions", where("status", "==", "ACTIVE")),
+        total("payments"),
+        total("subscriptionPayments"),
+        count("payments", where("status", "==", "SUCCESSFUL")),
+        count("payments", where("status", "in", ["SUCCESSFUL", "FAILED", "CANCELLED", "EXPIRED"]))
+      ]);
+      return { users, sellers, applications, live, pendingProducts, orders, activeSubs, merch, subs,
+        successRate: payAll ? `${Math.round((payOk / payAll) * 100)}%` : "—" };
+    }
   });
 
-  const s = stats.data;
-  const card = (label: string, value: number | undefined) => (
+  const card = (label: string, value: string | number | undefined) => (
     <div className="border border-obsidian/10 p-6 bg-white">
       <p className="text-sm text-stone mb-2">{label}</p>
       <p className="font-display text-3xl">{value ?? "—"}</p>
     </div>
   );
+  const tile = (to: string, text: string) => (
+    <Link to={to} className="border border-obsidian/10 p-6 bg-white hover:border-champagne">{text} →</Link>
+  );
 
   return (
     <section className="max-w-container mx-auto px-6 py-16">
       <h1 className="font-display text-4xl mb-10">Admin dashboard</h1>
-      <div className="grid md:grid-cols-3 gap-4 mb-10">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
         {card("Users", s?.users)}
         {card("Sellers", s?.sellers)}
         {card("Pending applications", s?.applications)}
-        {card("Products", s?.products)}
-        {card("Pending products", s?.pendingProducts)}
+        {card("Products awaiting approval", s?.pendingProducts)}
+        {card("Live products", s?.live)}
         {card("Orders", s?.orders)}
+        {card("Subscriptions activated", s?.activeSubs)}
+        {card("M-PESA success rate", s?.successRate)}
       </div>
-      <div className="grid md:grid-cols-2 gap-4">
-        <Link to="/admin/applications" className="border border-obsidian/10 p-6 bg-white hover:border-champagne">
-          Review seller applications →
-        </Link>
-        <Link to="/admin/products" className="border border-obsidian/10 p-6 bg-white hover:border-champagne">
-          Moderate products →
-        </Link>
-        <Link to="/admin/orders" className="border border-obsidian/10 p-6 bg-white hover:border-champagne">
-          View orders →
-        </Link>
-        <Link to="/admin/plans" className="border border-obsidian/10 p-6 bg-white hover:border-champagne">
-          Manage subscription plans →
-        </Link>
-        <Link to="/admin/users" className="border border-obsidian/10 p-6 bg-white hover:border-champagne">
-          Manage users →
-        </Link>
+      <div className="grid md:grid-cols-2 gap-4 mb-10">
+        {card("Merchandise paid via M-PESA", s ? kes(s.merch) : undefined)}
+        {card("Subscription revenue", s ? kes(s.subs) : undefined)}
+      </div>
+      <div className="grid md:grid-cols-3 gap-4">
+        {tile("/admin/applications", "Review seller applications")}
+        {tile("/admin/products", "Moderate products")}
+        {tile("/admin/orders", "View orders")}
+        {tile("/admin/plans", "Subscription plans & prices")}
+        {tile("/admin/users", "Manage users")}
+        {tile("/admin/settings", "Delivery fee & payment settings")}
       </div>
     </section>
   );

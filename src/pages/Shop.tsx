@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { collection, query, where, orderBy, getDocs } from "firebase/firestore";
-import { useParams, Link } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { useMemo, useState } from "react";
 import { db } from "@/lib/firebase";
 import { Product } from "@/types";
@@ -15,6 +15,8 @@ const SORTS = [
 
 export default function Shop() {
   const { category } = useParams();
+  const [params, setParams] = useSearchParams();
+  const search = params.get("q") ?? "";
   const [sort, setSort] = useState("new");
   const [minPrice, setMinPrice] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
@@ -32,18 +34,26 @@ export default function Shop() {
 
   const filtered = useMemo(() => {
     let out = [...products];
+    const q = search.trim().toLowerCase();
+    if (q) out = out.filter(p => `${p.name} ${p.brand} ${p.description} ${p.categoryId}`.toLowerCase().includes(q));
     if (minPrice) out = out.filter(p => (p.discountedPriceKes ?? p.priceKes) >= Number(minPrice));
     if (maxPrice) out = out.filter(p => (p.discountedPriceKes ?? p.priceKes) <= Number(maxPrice));
     if (sort === "price-asc") out.sort((a, b) => (a.discountedPriceKes ?? a.priceKes) - (b.discountedPriceKes ?? b.priceKes));
     if (sort === "price-desc") out.sort((a, b) => (b.discountedPriceKes ?? b.priceKes) - (a.discountedPriceKes ?? a.priceKes));
     return out;
-  }, [products, minPrice, maxPrice, sort]);
+  }, [products, minPrice, maxPrice, sort, search]);
 
   return (
     <section className="max-w-container mx-auto px-6 py-12">
       <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-6 mb-10">
-        <h1 className="font-display text-4xl capitalize">{category?.replace("-", " ") ?? "All products"}</h1>
+        <h1 className="font-display text-4xl capitalize">{category?.replaceAll("-", " ") ?? (search ? `Results for “${search}”` : "All products")}</h1>
         <div className="flex flex-wrap gap-3 items-end">
+          <label className="text-sm">
+            <span className="block text-stone mb-1">Search</span>
+            <input value={search} placeholder="Name, brand…"
+              onChange={e => { const v = e.target.value; setParams(v ? { q: v } : {}, { replace: true }); }}
+              className="border border-obsidian/15 bg-white px-3 py-2 w-44 outline-none focus:border-champagne" />
+          </label>
           <label className="text-sm">
             <span className="block text-stone mb-1">Min KES</span>
             <input value={minPrice} onChange={e => setMinPrice(e.target.value)} type="number" min="0"

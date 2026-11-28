@@ -1,0 +1,183 @@
+import type { DocumentData } from "firebase-admin/firestore";
+import { db, FieldValue } from "../_lib/firebase-admin.js";
+import { handler, HttpError, readBody, requireUser, getProfile, str } from "../_lib/http.js";
+import { assertMpesaConfigured, normalizeKePhone, stkPush } from "../_lib/mpesa.js";
+import { releaseUnpaidOrder, type LineItem } from "../_lib/orders.js";
+
+type Variant = { variantId: string; size: string; colour: string; sku?: string; stock: number };
+
+function parseItems(raw: unknown): LineItem[] {
+  if (!Array.isArray(raw) || raw.length === 0) throw new HttpError(400, "Your cart is empty.");
+  if (raw.length > 50) throw new HttpError(400, "Too many items in one order.");
+  const merged = new Map<string, LineItem>();
+  for (const r of raw as Array<Record<string, unknown>>) {
+    const productId = str(r?.productId, 100);
+    const variantId = str(r?.variantId, 100);
+    const qty = Number(r?.qty);
+    if (!productId || !variantId || !Number.isInteger(qty) || qty < 1 || qty > 50) {
+      throw new HttpError(400, "Your cart contains an invalid item. Please review it.");
+    }
+    const key = `${productId}|${variantId}`;
+    const prev = merged.get(key);
+    merged.set(key, { productId, variantId, qty: (prev?.qty ?? 0) + qty });
+  }
+  return [...merged.values()];
+}
+
+export default handler(async (req) => {
+  const uid = await requireUser(req);
+  const profile = await getProfile(uid);
+  if (!profile) throw new HttpError(403, "Please finish creating your account first.");
+  if (profile.suspended === true) throw new HttpError(403, "Your account is suspended.");
+
+  const body = readBody(req);
+  const items = parseItems(body.items);
+  const fulfilment = body.fulfilment === "PICKUP" ? "PICKUP" : body.fulfilment === "DELIVERY" ? "DELIVERY" : null;
+  const paymentMethod = body.paymentMethod === "COD" ? "COD" : body.paymentMethod === "MPESA" ? "MPESA" : null;
+  if (!fulfilment) throw new HttpError(400, "Choose delivery or pickup.");
+  if (!paymentMethod) throw new HttpError(400, "Choose a payment method.");
+
+  const c = (body.customer ?? {}) as Record<string, unknown>;
+  const customer = {
+    customerName: str(c.name, 80),
+    phone: normalizeKePhone(str(c.phone, 20)),
+    deliveryAddress: str(c.address, 200),
+    county: str(c.county, 60),
+    town: str(c.town, 60),
+    deliveryInstructions: str(c.instructions, 300)
+  };
+  if (!customer.customerName) throw new HttpError(400, "Enter your name.");
+  if (!customer.phone) throw new HttpError(400, "Enter a valid Kenyan phone number, e.g. 0712 345 678.");
+  if (fulfilment === "DELIVERY" && (!customer.deliveryAddress || !customer.county || !customer.town)) {
+    throw new HttpError(400, "Enter your delivery address, town and county.");
+  }
+  if (paymentMethod === "MPESA") assertMpesaConfigured();
+
+  const orderRef = db.collection("orders").doc();
+
+  const { totalKes } = await db.runTransaction(async (tx) => {
+    // ---- reads ----
+    const settings = (await tx.get(db.doc("platformSettings/main"))).data() ?? {};
+    if (paymentMethod === "COD" && settings.codEnabled === false) {
+      throw new HttpError(400, "Cash on delivery is currently unavailable.");
+    }
+    const feePerSeller = fulfilment === "DELIVERY" ? Math.max(0, Math.round(Number(settings.deliveryFeeKes ?? 0))) : 0;
+
+    const productIds = [...new Set(items.map((i) => i.productId))];
+    const productSnaps = await Promise.all(productIds.map((id) => tx.get(db.doc(`products/${id}`))));
+    const products = new Map<string, DocumentData>();
+    for (const s of productSnaps) {
+      if (!s.exists || s.get("status") !== "PUBLISHED") {
+        throw new HttpError(409, "An item in your cart is no longer available. Please remove it and try again.");
+      }
+      products.set(s.id, s.data()!);
+    }
+
+    const sellerIds = [...new Set([...products.values()].map((p) => String(p.sellerId)))];
+    const storeSnaps = await Promise.all(sellerIds.map((id) => tx.get(db.doc(`stores/${id}`))));
+    const stores = new Map<string, DocumentData>();
+    for (const s of storeSnaps) {
+      const store = s.data();
+      const expires = store?.subscriptionExpiresAt?.toMillis?.() ?? 0;
+      if (!store || store.suspended === true || store.subscriptionStatus !== "ACTIVE" || expires < Date.now()) {
+        throw new HttpError(409, "A seller in your cart is not accepting orders right now. Please remove their items.");
+      }
+      const methods: string[] = store.fulfilmentMethods ?? [];
+      const ok = fulfilment === "PICKUP" ? methods.includes("PICKUP") : methods.includes("DELIVERY") || methods.includes("SELLER_DELIVERY");
+      if (!ok) {
+        throw new HttpError(409, `${store.name ?? "A seller"} does not offer ${fulfilment === "PICKUP" ? "pickup" : "delivery"}.`);
+      }
+      stores.set(s.id, store);
+    }
+
+    // ---- compute (server-side prices and stock only) ----
+    const variantState = new Map<string, Variant[]>();
+    for (const [id, p] of products) variantState.set(id, ((p.variants as Variant[]) ?? []).map((v) => ({ ...v })));
+
+    const bySeller = new Map<string, Array<Record<string, unknown>>>();
+    const allLines: Array<Record<string, unknown>> = [];
+    let subtotalKes = 0;
+
+    for (const it of items) {
+      const p = products.get(it.productId)!;
+      const v = variantState.get(it.productId)!.find((x) => x.variantId === it.variantId);
+      if (!v) throw new HttpError(409, `The selected size/colour of ${p.name} is no longer available.`);
+      if (Number(v.stock) < it.qty) {
+        throw new HttpError(409, `Only ${Math.max(0, Number(v.stock))} left of ${p.name} (${v.size} / ${v.colour}).`);
+      }
+      v.stock = Number(v.stock) - it.qty;
+
+      const base = Math.round(Number(p.priceKes));
+      const disc = Number(p.discountedPriceKes);
+      const unitPriceKes = Number.isFinite(disc) && disc > 0 && disc < base ? Math.round(disc) : base;
+      const lineTotalKes = unitPriceKes * it.qty;
+      subtotalKes += lineTotalKes;
+
+      const line = {
+        productId: it.productId, variantId: it.variantId, sellerId: String(p.sellerId),
+        name: String(p.name), image: p.images?.[0]?.url ?? "", size: v.size, colour: v.colour,
+        unitPriceKes, qty: it.qty, lineTotalKes
+      };
+      allLines.push(line);
+      const list = bySeller.get(line.sellerId) ?? [];
+      list.push(line);
+      bySeller.set(line.sellerId, list);
+    }
+
+    const deliveryKes = feePerSeller * bySeller.size;
+    const total = subtotalKes + deliveryKes;
+    if (total < 1) throw new HttpError(400, "Order total must be at least KES 1.");
+
+    // ---- writes ----
+    const now = FieldValue.serverTimestamp();
+    const status = paymentMethod === "COD" ? "CONFIRMED" : "PENDING_PAYMENT";
+    const paymentStatus = paymentMethod === "COD" ? "UNPAID" : "PENDING";
+
+    tx.set(orderRef, {
+      customerId: uid, ...customer, fulfilment, paymentMethod,
+      items: allLines, sellerIds: [...bySeller.keys()],
+      subtotalKes, deliveryKes, totalKes: total,
+      status, paymentStatus, createdAt: now, updatedAt: now
+    });
+
+    for (const [sellerId, lines] of bySeller) {
+      const sub = lines.reduce((n, l) => n + Number(l.lineTotalKes), 0);
+      const store = stores.get(sellerId)!;
+      tx.set(db.doc(`sellerOrders/${orderRef.id}_${sellerId}`), {
+        orderId: orderRef.id, sellerId, customerId: uid, storeName: store.name ?? "",
+        pickupAddress: fulfilment === "PICKUP" ? store.pickupAddress ?? store.location ?? "" : "",
+        ...customer, fulfilment, paymentMethod, items: lines,
+        subtotalKes: sub, deliveryKes: feePerSeller, totalKes: sub + feePerSeller,
+        status, paymentStatus, createdAt: now, updatedAt: now
+      });
+    }
+
+    for (const [productId, variants] of variantState) {
+      tx.update(db.doc(`products/${productId}`), { variants, updatedAt: now });
+    }
+    return { totalKes: total };
+  });
+
+  if (paymentMethod === "COD") return { orderId: orderRef.id };
+
+  // ---- M-PESA: send the STK push; if it fails, cancel and release stock ----
+  const paymentRef = db.collection("payments").doc();
+  await paymentRef.set({
+    type: "ORDER", orderId: orderRef.id, customerId: uid, amountKes: totalKes, phone: customer.phone,
+    status: "INITIATED", createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp()
+  });
+  try {
+    const stk = await stkPush({
+      amount: totalKes, phone: customer.phone!, reference: `AVZ${orderRef.id.slice(0, 8)}`.toUpperCase(),
+      description: "AVENZA order"
+    });
+    await paymentRef.update({ status: "PENDING", ...stk, updatedAt: FieldValue.serverTimestamp() });
+    await orderRef.update({ paymentId: paymentRef.id, checkoutRequestId: stk.checkoutRequestId });
+    return { orderId: orderRef.id, mpesa: true };
+  } catch (e) {
+    await paymentRef.update({ status: "FAILED", resultDesc: e instanceof Error ? e.message : "STK push failed", updatedAt: FieldValue.serverTimestamp() });
+    await releaseUnpaidOrder(orderRef.id, "M-PESA prompt could not be sent");
+    const msg = e instanceof HttpError ? e.message : "We couldn't send the M-PESA prompt.";
+    throw new HttpError(502, `${msg} Your order was cancelled and you were not charged.`);
+  }
+});

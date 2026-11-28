@@ -14,15 +14,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => onAuthStateChanged(auth, (u) => {
     setUser(u);
-    if (!u) { setProfile(null); setLoading(false); }
+    if (u) setLoading(true);
+    else { setProfile(null); setLoading(false); }
   }), []);
 
   useEffect(() => {
     if (!user) return;
-    return onSnapshot(doc(db, "users", user.uid), (snap) => {
-      setProfile(snap.exists() ? (snap.data() as UserProfile) : null);
-      setLoading(false);
-    });
+    return onSnapshot(
+      doc(db, "users", user.uid),
+      (snap) => {
+        setProfile(snap.exists() ? (snap.data() as UserProfile) : null);
+        setLoading(false);
+      },
+      () => { setProfile(null); setLoading(false); }
+    );
   }, [user]);
 
   return <AuthCtx.Provider value={{ user, profile, loading }}>{children}</AuthCtx.Provider>;

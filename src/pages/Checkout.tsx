@@ -1,14 +1,19 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { httpsCallable } from "firebase/functions";
-import { functions } from "@/lib/firebase";
+import { useMemo, useState } from "react";
+import { useNavigate, Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { doc, getDoc } from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import { api } from "@/lib/api";
 import { useCartStore } from "@/features/cart/cart-store";
 import { useAuth } from "@/hooks/useAuth";
 import { kes, normalizePhone } from "@/lib/utils";
+import { PlatformSettings } from "@/types";
+
+const field = "w-full border border-obsidian/15 bg-white px-4 py-3 outline-none focus:border-champagne";
 
 export default function Checkout() {
   const { items, subtotal, clear } = useCartStore();
-  const { user, profile } = useAuth();
+  const { profile } = useAuth();
   const nav = useNavigate();
   const [form, setForm] = useState({
     customerName: profile?.fullName ?? "",
@@ -22,98 +27,114 @@ export default function Checkout() {
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
 
-  if (items.length === 0) return <div className="p-20 text-center text-stone">Cart is empty.</div>;
+  const { data: settings } = useQuery({
+    queryKey: ["platformSettings"],
+    queryFn: async () => ((await getDoc(doc(db, "platformSettings", "main"))).data() ?? {}) as PlatformSettings
+  });
+
+  const sellerCount = useMemo(() => new Set(items.map((i) => i.sellerId)).size, [items]);
+  const deliveryEstimate = form.fulfilment === "DELIVERY" ? (settings?.deliveryFeeKes ?? 0) * sellerCount : 0;
+  const codEnabled = settings?.codEnabled !== false;
+
+  if (items.length === 0) {
+    return (
+      <div className="p-20 text-center text-stone">
+        Your cart is empty. <Link to="/shop" className="underline hover:text-champagne">Continue shopping</Link>
+      </div>
+    );
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    setBusy(true); setError(null); setMessage(null);
+    setError(null);
+    if (!/^254[71]\d{8}$/.test(normalizePhone(form.phone))) {
+      setError("Enter a valid Kenyan phone number, e.g. 0712 345 678.");
+      return;
+    }
+    setBusy(true);
     try {
-      const fn = httpsCallable(functions, "createOrder");
-      const res: any = await fn({
-        items: items.map(i => ({ productId: i.productId, variantId: i.variantId, qty: i.qty })),
-        address: {
-          customerName: form.customerName,
-          phone: normalizePhone(form.phone),
-          deliveryAddress: form.deliveryAddress,
+      const res = await api<{ orderId: string; mpesa?: boolean }>("orders/create", {
+        items: items.map((i) => ({ productId: i.productId, variantId: i.variantId, qty: i.qty })),
+        customer: {
+          name: form.customerName,
+          phone: form.phone,
+          address: form.deliveryAddress,
           county: form.county,
           town: form.town,
-          deliveryInstructions: form.deliveryInstructions
+          instructions: form.deliveryInstructions
         },
         fulfilment: form.fulfilment,
         paymentMethod: form.paymentMethod
       });
-
-      const { orderId } = res.data;
       clear();
-
-      if (form.paymentMethod === "MPESA") {
-        const pay = httpsCallable(functions, "initiateMpesa");
-        await pay({ orderId, phone: normalizePhone(form.phone) });
-        setMessage("M-PESA prompt sent to your phone. Approve it to complete payment.");
-        setTimeout(() => nav(`/account/orders/${orderId}`), 4000);
-      } else {
-        nav(`/account/orders/${orderId}`);
-      }
-    } catch (e: any) {
-      setError(e?.message ?? "Checkout failed");
+      nav(`/account/orders/${res.orderId}`, { state: { justPlaced: true } });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Checkout failed. Please try again.");
     } finally {
       setBusy(false);
     }
   }
 
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
-    setForm(f => ({ ...f, [k]: e.target.value as any }));
+    setForm((f) => ({ ...f, [k]: e.target.value }));
 
   return (
     <section className="max-w-3xl mx-auto px-6 py-16">
       <h1 className="font-display text-4xl mb-8">Checkout</h1>
       <form onSubmit={submit} className="space-y-4">
-        <input required placeholder="Full name" value={form.customerName} onChange={set("customerName")}
-          className="w-full border border-obsidian/15 bg-white px-4 py-3 outline-none focus:border-champagne" />
-        <input required placeholder="Phone (07…)" value={form.phone} onChange={set("phone")}
-          className="w-full border border-obsidian/15 bg-white px-4 py-3 outline-none focus:border-champagne" />
+        <input required placeholder="Full name" value={form.customerName} onChange={set("customerName")} className={field} />
+        <input required placeholder="Phone (07… / 01…) — used for M-PESA" value={form.phone} onChange={set("phone")} className={field} />
 
         <div className="grid grid-cols-2 gap-3">
-          <select value={form.fulfilment} onChange={set("fulfilment")}
-            className="border border-obsidian/15 bg-white px-4 py-3 outline-none focus:border-champagne">
-            <option value="DELIVERY">Delivery</option>
-            <option value="PICKUP">Pickup</option>
-          </select>
-          <select value={form.paymentMethod} onChange={set("paymentMethod")}
-            className="border border-obsidian/15 bg-white px-4 py-3 outline-none focus:border-champagne">
-            <option value="MPESA">M-PESA</option>
-            <option value="COD">Cash on delivery</option>
-          </select>
+          <label className="text-sm">
+            <span className="block text-stone mb-1">Fulfilment</span>
+            <select value={form.fulfilment} onChange={set("fulfilment")} className={field}>
+              <option value="DELIVERY">Delivery</option>
+              <option value="PICKUP">Pickup from seller</option>
+            </select>
+          </label>
+          <label className="text-sm">
+            <span className="block text-stone mb-1">Payment</span>
+            <select value={form.paymentMethod} onChange={set("paymentMethod")} className={field}>
+              <option value="MPESA">M-PESA</option>
+              {codEnabled && <option value="COD">Cash on delivery</option>}
+            </select>
+          </label>
         </div>
 
         {form.fulfilment === "DELIVERY" && (
           <>
-            <input required placeholder="Delivery address" value={form.deliveryAddress} onChange={set("deliveryAddress")}
-              className="w-full border border-obsidian/15 bg-white px-4 py-3 outline-none focus:border-champagne" />
+            <input required placeholder="Delivery address" value={form.deliveryAddress} onChange={set("deliveryAddress")} className={field} />
             <div className="grid grid-cols-2 gap-3">
-              <input required placeholder="Town" value={form.town} onChange={set("town")}
-                className="w-full border border-obsidian/15 bg-white px-4 py-3 outline-none focus:border-champagne" />
-              <input required placeholder="County" value={form.county} onChange={set("county")}
-                className="w-full border border-obsidian/15 bg-white px-4 py-3 outline-none focus:border-champagne" />
+              <input required placeholder="Town" value={form.town} onChange={set("town")} className={field} />
+              <input required placeholder="County" value={form.county} onChange={set("county")} className={field} />
             </div>
-            <textarea placeholder="Delivery instructions (optional)" value={form.deliveryInstructions} onChange={set("deliveryInstructions")} rows={2}
-              className="w-full border border-obsidian/15 bg-white px-4 py-3 outline-none focus:border-champagne" />
+            <textarea placeholder="Delivery instructions (optional)" value={form.deliveryInstructions}
+              onChange={set("deliveryInstructions")} rows={2} className={field} />
           </>
         )}
 
-        <div className="border border-obsidian/10 p-4 bg-white">
-          <div className="flex justify-between text-sm"><span className="text-stone">Subtotal</span><span>{kes(subtotal())}</span></div>
-          <div className="flex justify-between text-sm mt-1"><span className="text-stone">Delivery</span><span>Calculated server-side</span></div>
+        <div className="border border-obsidian/10 p-4 bg-white text-sm space-y-1">
+          <div className="flex justify-between"><span className="text-stone">Subtotal</span><span>{kes(subtotal())}</span></div>
+          <div className="flex justify-between">
+            <span className="text-stone">Delivery{sellerCount > 1 ? ` (${sellerCount} sellers)` : ""}</span>
+            <span>{kes(deliveryEstimate)}</span>
+          </div>
+          <div className="flex justify-between font-medium pt-2 border-t border-obsidian/10">
+            <span>Estimated total</span><span>{kes(subtotal() + deliveryEstimate)}</span>
+          </div>
+          <p className="text-xs text-stone pt-1">Final prices and stock are confirmed by our server when you place the order.</p>
         </div>
 
+        {form.paymentMethod === "MPESA" && (
+          <p className="text-sm text-stone">You'll get an M-PESA prompt on your phone. Enter your PIN to pay.</p>
+        )}
         {error && <p className="text-sm text-red-600">{error}</p>}
-        {message && <p className="text-sm text-green-700">{message}</p>}
 
         <button disabled={busy}
           className="w-full bg-obsidian text-ivory py-3 text-sm tracking-wide hover:bg-champagne transition-colors disabled:opacity-60">
-          {busy ? "Placing order…" : "Place order"}
+          {busy ? "Placing order…" : form.paymentMethod === "MPESA" ? "Place order & pay with M-PESA" : "Place order"}
         </button>
       </form>
     </section>

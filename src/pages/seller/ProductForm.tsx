@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { doc, getDoc, setDoc, updateDoc, serverTimestamp, collection, addDoc } from "firebase/firestore";
+import { doc, getDoc, updateDoc, serverTimestamp, collection, addDoc } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { db, storage } from "@/lib/firebase";
 import { useAuth } from "@/hooks/useAuth";
@@ -62,10 +62,24 @@ export default function SellerProductForm() {
     }
   }
 
-  async function submit(e: React.FormEvent, status: "DRAFT" | "PENDING_APPROVAL") {
+  async function submit(e: React.FormEvent | React.MouseEvent, status: "DRAFT" | "PENDING_APPROVAL" | "ARCHIVED") {
     e.preventDefault();
     if (!user) return;
-    setBusy(true); setError(null);
+    setError(null);
+    const price = Number(form.priceKes);
+    const discount = form.discountedPriceKes ? Number(form.discountedPriceKes) : null;
+    const cleanVariants = variants
+      .filter(v => v.size.trim() && v.colour.trim())
+      .map(v => ({ ...v, size: v.size.trim(), colour: v.colour.trim(), sku: v.sku.trim(), stock: Math.max(0, Math.floor(Number(v.stock) || 0)) }));
+    if (status === "PENDING_APPROVAL") {
+      if (!form.name.trim() || !form.description.trim()) { setError("Add a name and description."); return; }
+      if (!Number.isFinite(price) || price < 1) { setError("Enter a price of at least KES 1."); return; }
+      if (discount !== null && (discount < 1 || discount >= price)) { setError("The discounted price must be lower than the price."); return; }
+      if (images.length === 0) { setError("Add at least one photo."); return; }
+      if (cleanVariants.length === 0) { setError("Add at least one size & colour with stock."); return; }
+    }
+    if (status === "ARCHIVED" && !confirm("Archive this product? It will be hidden from the shop.")) return;
+    setBusy(true);
     try {
       const payload = {
         sellerId: user.uid,
@@ -74,10 +88,10 @@ export default function SellerProductForm() {
         description: form.description,
         brand: form.brand,
         categoryId: form.categoryId,
-        priceKes: Number(form.priceKes),
-        discountedPriceKes: form.discountedPriceKes ? Number(form.discountedPriceKes) : null,
+        priceKes: Number.isFinite(price) ? price : 0,
+        discountedPriceKes: discount,
         images,
-        variants: variants.filter(v => v.size && v.colour),
+        variants: cleanVariants,
         condition: form.condition,
         status,
         updatedAt: serverTimestamp()
@@ -104,7 +118,11 @@ export default function SellerProductForm() {
 
   return (
     <section className="max-w-2xl mx-auto px-6 py-16">
-      <h1 className="font-display text-4xl mb-8">{editing ? "Edit product" : "New product"}</h1>
+      <h1 className="font-display text-4xl mb-2">{editing ? "Edit product" : "New product"}</h1>
+      <p className="text-sm text-stone mb-8">
+        Every new listing and every edit is reviewed by AVENZA before it appears in the shop.
+        Publishing needs an active subscription.
+      </p>
       <form onSubmit={e => submit(e, "PENDING_APPROVAL")} className="space-y-4">
         <input required placeholder="Product name" value={form.name} onChange={set("name")}
           className="w-full border border-obsidian/15 bg-white px-4 py-3 outline-none focus:border-champagne" />
@@ -167,7 +185,13 @@ export default function SellerProductForm() {
         {error && <p className="text-sm text-red-600">{error}</p>}
 
         <div className="flex gap-3">
-          <button type="button" disabled={busy} onClick={e => submit(e as any, "DRAFT")}
+          {editing && (
+            <button type="button" disabled={busy} onClick={e => submit(e, "ARCHIVED")}
+              className="border border-red-200 text-red-700 px-4 py-3 text-sm hover:border-red-500">
+              Archive
+            </button>
+          )}
+          <button type="button" disabled={busy} onClick={e => submit(e, "DRAFT")}
             className="flex-1 border border-obsidian/20 py-3 text-sm tracking-wide hover:bg-ivory">
             Save draft
           </button>

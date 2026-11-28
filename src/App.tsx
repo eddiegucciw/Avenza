@@ -25,6 +25,7 @@ import AdminProducts from "./pages/admin/Products";
 import AdminOrders from "./pages/admin/Orders";
 import AdminPlans from "./pages/admin/Plans";
 import AdminUsers from "./pages/admin/Users";
+import AdminSettings from "./pages/admin/Settings";
 import NotFound from "./pages/NotFound";
 
 function RequireAuth({ children }: { children: JSX.Element }) {
@@ -38,7 +39,7 @@ function RequireRole({ role, children }: { role: "seller" | "admin"; children: J
   const { user, profile, loading } = useAuth();
   if (loading) return <div className="p-20 text-center text-stone">Loading…</div>;
   if (!user) return <Navigate to="/login" replace />;
-  if (profile?.role !== role && profile?.role !== "admin") return <Navigate to="/" replace />;
+  if (profile?.role !== role) return <Navigate to="/" replace />;
   return children;
 }
 
@@ -52,6 +53,7 @@ export default function App() {
             <Route path="/" element={<Home />} />
             <Route path="/shop" element={<Shop />} />
             <Route path="/shop/:category" element={<Shop />} />
+            <Route path="/search" element={<Shop />} />
             <Route path="/product/:productId" element={<ProductDetail />} />
             <Route path="/cart" element={<Cart />} />
             <Route path="/login" element={<Login />} />
@@ -64,6 +66,7 @@ export default function App() {
             <Route path="/account/orders/:orderId" element={<RequireAuth><OrderDetail /></RequireAuth>} />
 
             <Route path="/seller" element={<RequireRole role="seller"><SellerDashboard /></RequireRole>} />
+            <Route path="/seller/dashboard" element={<RequireRole role="seller"><SellerDashboard /></RequireRole>} />
             <Route path="/seller/store" element={<RequireRole role="seller"><SellerStore /></RequireRole>} />
             <Route path="/seller/products" element={<RequireRole role="seller"><SellerProducts /></RequireRole>} />
             <Route path="/seller/products/new" element={<RequireRole role="seller"><SellerProductForm /></RequireRole>} />
@@ -72,6 +75,8 @@ export default function App() {
             <Route path="/seller/subscription" element={<RequireRole role="seller"><SellerSubscription /></RequireRole>} />
 
             <Route path="/admin" element={<RequireRole role="admin"><AdminDashboard /></RequireRole>} />
+            <Route path="/admin/dashboard" element={<RequireRole role="admin"><AdminDashboard /></RequireRole>} />
+            <Route path="/admin/settings" element={<RequireRole role="admin"><AdminSettings /></RequireRole>} />
             <Route path="/admin/applications" element={<RequireRole role="admin"><AdminApplications /></RequireRole>} />
             <Route path="/admin/products" element={<RequireRole role="admin"><AdminProducts /></RequireRole>} />
             <Route path="/admin/orders" element={<RequireRole role="admin"><AdminOrders /></RequireRole>} />

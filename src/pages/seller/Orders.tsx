@@ -1,63 +1,118 @@
-import { useQuery } from "@tanstack/react-query";
-import { collection, query, where, orderBy, getDocs, doc, updateDoc, serverTimestamp } from "firebase/firestore";
+import { useEffect, useState } from "react";
+import { collection, query, where, orderBy, onSnapshot } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { api } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 import { SellerOrder } from "@/types";
 import { kes } from "@/lib/utils";
 import { EmptyState } from "@/components/EmptyState";
 
-const TRANSITIONS: Record<string, string[]> = {
-  PENDING_PAYMENT: ["CONFIRMED", "CANCELLED"],
-  CONFIRMED: ["PROCESSING", "CANCELLED"],
-  PROCESSING: ["READY_FOR_PICKUP", "SHIPPED"],
-  READY_FOR_PICKUP: ["DELIVERED"],
-  SHIPPED: ["OUT_FOR_DELIVERY"],
-  OUT_FOR_DELIVERY: ["DELIVERED"]
-};
+const label = (s: string) => s.replaceAll("_", " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
+
+/** Mirrors the server's rules so we only show buttons that will work. */
+function actionsFor(o: SellerOrder): { action: string; text: string }[] {
+  const out: { action: string; text: string }[] = [];
+  switch (o.status) {
+    case "CONFIRMED":
+      out.push({ action: "PROCESSING", text: "Accept order" }, { action: "CANCELLED", text: "Reject" });
+      break;
+    case "PROCESSING":
+      if (o.fulfilment === "PICKUP") out.push({ action: "READY_FOR_PICKUP", text: "Ready for pickup" });
+      else out.push({ action: "SHIPPED", text: "Mark shipped" });
+      out.push({ action: "CANCELLED", text: "Cancel" });
+      break;
+    case "READY_FOR_PICKUP":
+      out.push({ action: "DELIVERED", text: "Collected by customer" });
+      break;
+    case "SHIPPED":
+      out.push({ action: "OUT_FOR_DELIVERY", text: "Out for delivery" }, { action: "DELIVERED", text: "Mark delivered" });
+      break;
+    case "OUT_FOR_DELIVERY":
+      out.push({ action: "DELIVERED", text: "Mark delivered" });
+      break;
+  }
+  if (o.paymentMethod === "COD" && o.status === "DELIVERED" && o.paymentStatus !== "PAID") {
+    out.push({ action: "MARK_PAID", text: "Cash received" });
+  }
+  return out;
+}
 
 export default function SellerOrders() {
   const { user } = useAuth();
-  const { data: orders = [], isLoading, refetch } = useQuery({
-    queryKey: ["seller-orders", user?.uid],
-    enabled: !!user,
-    queryFn: async () => {
-      const q = query(collection(db, "sellerOrders"), where("sellerId", "==", user!.uid), orderBy("createdAt", "desc"));
-      const snap = await getDocs(q);
-      return snap.docs.map(d => ({ id: d.id, ...d.data() })) as (SellerOrder & { id: string })[];
-    }
-  });
+  const [orders, setOrders] = useState<(SellerOrder & { id: string })[] | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  async function transition(id: string, next: string) {
-    await updateDoc(doc(db, "sellerOrders", id), { status: next, updatedAt: serverTimestamp() });
-    refetch();
+  useEffect(() => {
+    if (!user) return;
+    const q = query(collection(db, "sellerOrders"), where("sellerId", "==", user.uid), orderBy("createdAt", "desc"));
+    return onSnapshot(q,
+      (snap) => setOrders(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as SellerOrder & { id: string })),
+      (e) => { setError(e.message); setOrders([]); });
+  }, [user]);
+
+  async function run(id: string, action: string) {
+    if ((action === "CANCELLED") && !confirm("Cancel this order? The stock will be returned to your inventory.")) return;
+    setBusyId(id); setError(null);
+    try {
+      await api("seller/order-status", { sellerOrderId: id, action });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Update failed.");
+    } finally {
+      setBusyId(null);
+    }
   }
 
   return (
     <section className="max-w-container mx-auto px-6 py-16">
       <h1 className="font-display text-4xl mb-10">Orders</h1>
-      {isLoading ? <p className="text-stone">Loading…</p> : orders.length === 0 ? (
+      {error && <p className="text-sm text-red-600 mb-4">{error}</p>}
+      {orders === null ? <p className="text-stone">Loading…</p> : orders.length === 0 ? (
         <EmptyState title="No orders yet" description="When a customer buys your products, their orders appear here." />
       ) : (
         <div className="space-y-4">
-          {orders.map(o => (
+          {orders.map((o) => (
             <div key={o.id} className="border border-obsidian/10 p-6 bg-white">
-              <div className="flex justify-between mb-3">
+              <div className="flex flex-wrap justify-between gap-2 mb-3">
                 <div>
                   <p className="font-medium">Order #{o.orderId.slice(-8)}</p>
                   <p className="text-xs text-stone">{o.createdAt?.toDate?.().toLocaleString?.() ?? "—"}</p>
                 </div>
-                <span className="text-sm">{o.status.replaceAll("_", " ")}</span>
+                <div className="text-sm text-right">
+                  <p>{label(o.status)}</p>
+                  <p className="text-stone">
+                    {o.paymentMethod === "COD" ? "Cash on delivery" : "M-PESA"} · {label(o.paymentStatus)}
+                    {o.refundDue ? " · refund due" : ""}
+                  </p>
+                </div>
               </div>
+
               <div className="text-sm text-stone mb-3">
-                {o.items.map(i => <div key={i.variantId}>{i.name} · {i.size} · {i.colour} × {i.qty}</div>)}
+                {o.items.map((i) => <div key={i.variantId}>{i.name} · {i.size} · {i.colour} × {i.qty}</div>)}
               </div>
-              <div className="flex justify-between items-center">
+
+              {o.status !== "PENDING_PAYMENT" && (
+                <div className="text-sm bg-ivory p-3 mb-3">
+                  <p>{o.customerName} · {o.phone}</p>
+                  <p className="text-stone">
+                    {o.fulfilment === "DELIVERY"
+                      ? `Deliver to: ${o.deliveryAddress}, ${o.town}, ${o.county}`
+                      : `Customer will pick up${o.pickupAddress ? ` at ${o.pickupAddress}` : ""}`}
+                  </p>
+                  {o.deliveryInstructions && <p className="text-stone">Note: {o.deliveryInstructions}</p>}
+                </div>
+              )}
+
+              <div className="flex flex-wrap justify-between items-center gap-3">
                 <span className="font-medium">{kes(o.totalKes)}</span>
-                <div className="flex gap-2">
-                  {(TRANSITIONS[o.status] ?? []).map(next => (
-                    <button key={next} onClick={() => transition(o.id, next)}
-                      className="text-sm border border-obsidian/20 px-3 py-1.5 hover:border-champagne">
-                      Mark {next.replaceAll("_", " ").toLowerCase()}
+                <div className="flex flex-wrap gap-2">
+                  {o.status === "PENDING_PAYMENT" && <span className="text-sm text-stone">Waiting for customer payment</span>}
+                  {actionsFor(o).map((a) => (
+                    <button key={a.action} disabled={busyId === o.id} onClick={() => run(o.id, a.action)}
+                      className={`text-sm border px-3 py-1.5 disabled:opacity-50 ${a.action === "CANCELLED"
+                        ? "border-red-200 text-red-700 hover:border-red-500"
+                        : "border-obsidian/20 hover:border-champagne"}`}>
+                      {a.text}
                     </button>
                   ))}
                 </div>
