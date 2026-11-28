@@ -38,6 +38,8 @@ export interface Product {
   coverImage: string;
   thumbnail: string;
   imageCount: number;
+  salesCount?: number;
+  isSample?: boolean;
   variants: ProductVariant[];
   condition: "NEW" | "USED";
   status: "DRAFT" | "PENDING_APPROVAL" | "PUBLISHED" | "REJECTED" | "ARCHIVED";
