@@ -14,7 +14,7 @@ if (!keyPath || !email) {
 
 initializeApp({ credential: cert(JSON.parse(readFileSync(keyPath, "utf8"))) });
 const user = await getAuth().getUserByEmail(email);
-await getFirestore().doc(`users/${user.uid}`).set(
+await getFirestore().doc(`avenza_users/${user.uid}`).set(
   { role: "admin", email, suspended: false, updatedAt: FieldValue.serverTimestamp() },
   { merge: true }
 );

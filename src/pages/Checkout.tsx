@@ -8,6 +8,7 @@ import { useCartStore } from "@/features/cart/cart-store";
 import { useAuth } from "@/hooks/useAuth";
 import { kes, normalizePhone } from "@/lib/utils";
 import { PlatformSettings } from "@/types";
+import { C } from "@/lib/collections";
 
 const field = "w-full border border-obsidian/15 bg-white px-4 py-3 outline-none focus:border-champagne";
 
@@ -30,7 +31,7 @@ export default function Checkout() {
 
   const { data: settings } = useQuery({
     queryKey: ["platformSettings"],
-    queryFn: async () => ((await getDoc(doc(db, "platformSettings", "main"))).data() ?? {}) as PlatformSettings
+    queryFn: async () => ((await getDoc(doc(db, C.platformSettings, "main"))).data() ?? {}) as PlatformSettings
   });
 
   const sellerCount = useMemo(() => new Set(items.map((i) => i.sellerId)).size, [items]);
@@ -80,8 +81,8 @@ export default function Checkout() {
     setForm((f) => ({ ...f, [k]: e.target.value }));
 
   return (
-    <section className="max-w-3xl mx-auto px-6 py-16">
-      <h1 className="font-display text-4xl mb-8">Checkout</h1>
+    <section className="max-w-3xl mx-auto px-4 md:px-6 py-6 md:py-12">
+      <h1 className="font-display text-3xl md:text-4xl mb-6 md:mb-8">Checkout</h1>
       <form onSubmit={submit} className="space-y-4">
         <input required placeholder="Full name" value={form.customerName} onChange={set("customerName")} className={field} />
         <input required placeholder="Phone (07… / 01…) — used for M-PESA" value={form.phone} onChange={set("phone")} className={field} />
@@ -130,10 +131,10 @@ export default function Checkout() {
         {form.paymentMethod === "MPESA" && (
           <p className="text-sm text-stone">You'll get an M-PESA prompt on your phone. Enter your PIN to pay.</p>
         )}
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        {error && <p className="text-sm text-red-400">{error}</p>}
 
         <button disabled={busy}
-          className="w-full bg-obsidian text-ivory py-3 text-sm tracking-wide hover:bg-champagne transition-colors disabled:opacity-60">
+          className="w-full bg-gold text-ink font-semibold rounded-full py-3 text-sm tracking-wide hover:bg-gold-light transition-colors disabled:opacity-60">
           {busy ? "Placing order…" : form.paymentMethod === "MPESA" ? "Place order & pay with M-PESA" : "Place order"}
         </button>
       </form>

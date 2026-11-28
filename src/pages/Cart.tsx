@@ -9,8 +9,8 @@ export default function Cart() {
 
   if (items.length === 0) {
     return (
-      <section className="max-w-container mx-auto px-6 py-16">
-        <h1 className="font-display text-4xl mb-10">Your cart</h1>
+      <section className="max-w-container mx-auto px-4 md:px-6 py-6 md:py-12">
+        <h1 className="font-display text-3xl md:text-4xl mb-6 md:mb-10">Your cart</h1>
         <EmptyState title="Your cart is empty" description="Browse the shop to add products."
           action={<Link to="/shop" className="underline hover:text-champagne">Continue shopping</Link>} />
       </section>
@@ -18,8 +18,8 @@ export default function Cart() {
   }
 
   return (
-    <section className="max-w-container mx-auto px-6 py-16">
-      <h1 className="font-display text-4xl mb-10">Your cart</h1>
+    <section className="max-w-container mx-auto px-4 md:px-6 py-6 md:py-12">
+      <h1 className="font-display text-3xl md:text-4xl mb-6 md:mb-10">Your cart</h1>
       <div className="grid md:grid-cols-[1fr_360px] gap-10">
         <div className="divide-y divide-obsidian/10 border-y border-obsidian/10">
           {items.map((it) => (
@@ -36,7 +36,7 @@ export default function Cart() {
                     onChange={e => setQty(it.productId, it.variantId, Number(e.target.value))}
                     className="w-20 border border-obsidian/15 bg-white px-2 py-1 text-sm outline-none focus:border-champagne" />
                   <button onClick={() => remove(it.productId, it.variantId)}
-                    className="text-sm text-stone hover:text-red-600">Remove</button>
+                    className="text-sm text-stone hover:text-red-400">Remove</button>
                 </div>
               </div>
               <div className="text-right font-medium">{kes(it.unitPriceKes * it.qty)}</div>
@@ -55,7 +55,7 @@ export default function Cart() {
             <span>Calculated at checkout</span>
           </div>
           <button onClick={() => nav("/checkout")}
-            className="w-full bg-obsidian text-ivory py-3 text-sm tracking-wide hover:bg-champagne transition-colors">
+            className="w-full bg-gold text-ink font-semibold rounded-full py-3 text-sm tracking-wide hover:bg-gold-light transition-colors">
             Checkout
           </button>
         </aside>

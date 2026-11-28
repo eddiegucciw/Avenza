@@ -1,132 +1,156 @@
 rules_version = '2';
+// ─────────────────────────────────────────────────────────────────────────────
+// This Firebase project is shared with other apps. Firestore has ONE rules file
+// per database, so deploying this file REPLACES the rules of your other apps.
+//
+// Before deploying: copy your other projects' existing `match` blocks (Firebase
+// console → Firestore → Rules) into the "OTHER PROJECTS" section at the bottom.
+// Or skip `firebase deploy` and paste the AVENZA section into the console instead.
+//
+// Everything AVENZA uses starts with `avenza_` (collections) or `avz` (functions),
+// so it can't collide with other apps.
+// ─────────────────────────────────────────────────────────────────────────────
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function signedIn() { return request.auth != null; }
-    function uid() { return request.auth.uid; }
-    function hasProfile() { return signedIn() && exists(/databases/$(database)/documents/users/$(uid())); }
-    function me() { return get(/databases/$(database)/documents/users/$(uid())).data; }
-    // Roles live in users/{uid}.role and can only be changed by the server (Vercel API / admin script).
-    function isAdmin() { return hasProfile() && me().role == 'admin'; }
-    function isSeller() { return hasProfile() && me().role == 'seller' && me().get('suspended', false) != true; }
-    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    // ===================== AVENZA START =====================
 
-    match /users/{userId} {
-      allow read: if signedIn() && (uid() == userId || isAdmin());
-      allow create: if signedIn() && uid() == userId
+    function avzSignedIn() { return request.auth != null; }
+    function avzUid() { return request.auth.uid; }
+    function avzHasProfile() { return avzSignedIn() && exists(/databases/$(database)/documents/avenza_users/$(avzUid())); }
+    function avzMe() { return get(/databases/$(database)/documents/avenza_users/$(avzUid())).data; }
+    // Roles live in users/{uid}.role and can only be changed by the server (Vercel API / admin script).
+    function avzIsAdmin() { return avzHasProfile() && avzMe().role == 'admin'; }
+    function avzIsSeller() { return avzHasProfile() && avzMe().role == 'seller' && avzMe().get('suspended', false) != true; }
+    function avzChanged() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+    match /avenza_users/{userId} {
+      allow read: if avzSignedIn() && (avzUid() == userId || avzIsAdmin());
+      allow create: if avzSignedIn() && avzUid() == userId
         && request.resource.data.role == 'customer'
         && request.resource.data.suspended == false;
       // Nobody can change a role from the browser — not even an admin.
-      allow update: if (isAdmin() && !changed().hasAny(['role']))
-        || (signedIn() && uid() == userId && !changed().hasAny(['role', 'suspended', 'createdAt', 'email']));
+      allow update: if (avzIsAdmin() && !avzChanged().hasAny(['role']))
+        || (avzSignedIn() && avzUid() == userId && !avzChanged().hasAny(['role', 'suspended', 'createdAt', 'email']));
       allow delete: if false;
+
+      // Wishlist: only the owner can read or change it.
+      match /wishlist/{productId} {
+        allow read, write: if avzSignedIn() && avzUid() == userId;
+      }
     }
 
     // One application per user, stored at sellerApplications/{uid}.
-    match /sellerApplications/{appUid} {
-      allow read: if isAdmin() || (signedIn() && uid() == appUid);
-      allow create: if signedIn() && uid() == appUid
-        && request.resource.data.userId == uid()
+    match /avenza_sellerApplications/{appUid} {
+      allow read: if avzIsAdmin() || (avzSignedIn() && avzUid() == appUid);
+      allow create: if avzSignedIn() && avzUid() == appUid
+        && request.resource.data.userId == avzUid()
         && request.resource.data.status == 'PENDING';
-      allow update: if signedIn() && uid() == appUid
+      allow update: if avzSignedIn() && avzUid() == appUid
         && resource.data.status == 'REJECTED'
         && request.resource.data.status == 'PENDING'
-        && request.resource.data.userId == uid();
+        && request.resource.data.userId == avzUid();
       allow delete: if false;
     }
 
     // Stores are created on approval by the server. Sellers may edit only their profile fields.
-    match /stores/{storeId} {
+    match /avenza_stores/{storeId} {
       allow read: if true;
-      allow update: if isSeller() && uid() == storeId
-        && changed().hasOnly(['name', 'slug', 'description', 'location', 'logoUrl', 'coverUrl',
+      allow update: if avzIsSeller() && avzUid() == storeId
+        && avzChanged().hasOnly(['name', 'slug', 'description', 'location', 'logoUrl', 'coverUrl',
                               'fulfilmentMethods', 'pickupAddress', 'updatedAt']);
       allow create, delete: if false;
     }
 
-    match /subscriptionPlans/{id} {
+    match /avenza_subscriptionPlans/{id} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow write: if avzIsAdmin();
     }
-    match /subscriptions/{id} {
-      allow read: if isAdmin() || (signedIn() && resource.data.sellerId == uid());
+    match /avenza_subscriptions/{id} {
+      allow read: if avzIsAdmin() || (avzSignedIn() && resource.data.sellerId == avzUid());
       allow write: if false;
     }
-    match /subscriptionPayments/{id} {
-      allow read: if isAdmin() || (signedIn() && resource.data.sellerId == uid());
+    match /avenza_subscriptionPayments/{id} {
+      allow read: if avzIsAdmin() || (avzSignedIn() && resource.data.sellerId == avzUid());
       allow write: if false;
     }
 
-    match /categories/{id} {
+    match /avenza_categories/{id} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow write: if avzIsAdmin();
     }
 
-    match /products/{id} {
-      function ownsIt() { return isSeller() && resource.data.sellerId == uid(); }
-      allow read: if resource.data.status == 'PUBLISHED' || isAdmin()
-        || (signedIn() && resource.data.sellerId == uid());
+    match /avenza_products/{id} {
+      function avzOwnsIt() { return avzIsSeller() && resource.data.sellerId == avzUid(); }
+      allow read: if resource.data.status == 'PUBLISHED' || avzIsAdmin()
+        || (avzSignedIn() && resource.data.sellerId == avzUid());
       // Sellers can never publish directly — only an admin approval (server) sets PUBLISHED.
-      allow create: if isSeller()
-        && request.resource.data.sellerId == uid()
+      allow create: if avzIsSeller()
+        && request.resource.data.sellerId == avzUid()
         && request.resource.data.status in ['DRAFT', 'PENDING_APPROVAL'];
-      allow update: if isAdmin() || (ownsIt()
-        && request.resource.data.sellerId == uid()
+      allow update: if avzIsAdmin() || (avzOwnsIt()
+        && request.resource.data.sellerId == avzUid()
         && (request.resource.data.status in ['DRAFT', 'PENDING_APPROVAL', 'ARCHIVED']
             || (resource.data.status == 'PUBLISHED' && request.resource.data.status == 'PUBLISHED'
-                && changed().hasOnly(['variants', 'updatedAt']))));
-      allow delete: if isAdmin() || (ownsIt() && resource.data.status != 'PUBLISHED');
+                && avzChanged().hasOnly(['variants', 'updatedAt']))));
+      allow delete: if avzIsAdmin() || (avzOwnsIt() && resource.data.status != 'PUBLISHED');
     }
 
     // Product photo galleries (compressed JPEG data URLs), one document per product.
     // Images are stored in Firestore only — this project does not use Firebase Storage.
-    match /productImages/{productId} {
-      function productNow() { return get(/databases/$(database)/documents/products/$(productId)).data; }
-      function productAfter() { return getAfter(/databases/$(database)/documents/products/$(productId)).data; }
-      allow read: if isAdmin()
-        || (signedIn() && resource.data.sellerId == uid())
-        || productNow().status == 'PUBLISHED';
+    match /avenza_productImages/{productId} {
+      function avzProductNow() { return get(/databases/$(database)/documents/avenza_products/$(productId)).data; }
+      function avzProductAfter() { return getAfter(/databases/$(database)/documents/avenza_products/$(productId)).data; }
+      allow read: if avzIsAdmin()
+        || (avzSignedIn() && resource.data.sellerId == avzUid())
+        || avzProductNow().status == 'PUBLISHED';
       // Written together with the product in one batch; a published listing's photos
       // can only change by sending the product back for approval.
-      allow create, update: if isSeller()
-        && request.resource.data.sellerId == uid()
+      allow create, update: if avzIsSeller()
+        && request.resource.data.sellerId == avzUid()
         && request.resource.data.images is list
         && request.resource.data.images.size() <= 6
-        && productAfter().sellerId == uid()
-        && productAfter().status in ['DRAFT', 'PENDING_APPROVAL', 'ARCHIVED']
-        && (resource == null || resource.data.sellerId == uid());
-      allow delete: if isAdmin();
+        && avzProductAfter().sellerId == avzUid()
+        && avzProductAfter().status in ['DRAFT', 'PENDING_APPROVAL', 'ARCHIVED']
+        && (resource == null || resource.data.sellerId == avzUid());
+      allow delete: if avzIsAdmin();
     }
 
     // Orders, seller orders and payments are written only by the server.
-    match /orders/{id} {
-      allow read: if signedIn() && (resource.data.customerId == uid() || isAdmin());
+    match /avenza_orders/{id} {
+      allow read: if avzSignedIn() && (resource.data.customerId == avzUid() || avzIsAdmin());
       allow write: if false;
     }
-    match /sellerOrders/{id} {
-      allow read: if signedIn() && (resource.data.customerId == uid() || resource.data.sellerId == uid() || isAdmin());
+    match /avenza_sellerOrders/{id} {
+      allow read: if avzSignedIn() && (resource.data.customerId == avzUid() || resource.data.sellerId == avzUid() || avzIsAdmin());
       allow write: if false;
     }
-    match /payments/{id} {
-      allow read: if signedIn() && (resource.data.customerId == uid() || isAdmin());
+    match /avenza_payments/{id} {
+      allow read: if avzSignedIn() && (resource.data.customerId == avzUid() || avzIsAdmin());
       allow write: if false;
     }
 
-    match /notifications/{id} {
-      allow read: if signedIn() && resource.data.userId == uid();
-      allow update: if signedIn() && resource.data.userId == uid()
-        && changed().hasOnly(['read']);
+    match /avenza_notifications/{id} {
+      allow read: if avzSignedIn() && resource.data.userId == avzUid();
+      allow update: if avzSignedIn() && resource.data.userId == avzUid()
+        && avzChanged().hasOnly(['read']);
       allow create, delete: if false;
     }
 
-    match /platformSettings/{id} {
+    match /avenza_platformSettings/{id} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow write: if avzIsAdmin();
     }
 
-    match /auditLogs/{id} {
-      allow read: if isAdmin();
+    match /avenza_auditLogs/{id} {
+      allow read: if avzIsAdmin();
       allow write: if false;
     }
+    // ====================== AVENZA END ======================
+
+    // ================== OTHER PROJECTS ==================
+    // Paste the rules for your other apps' collections here (e.g. GUMADO),
+    // so deploying this file keeps them working.
+
   }
 }

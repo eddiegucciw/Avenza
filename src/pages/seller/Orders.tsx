@@ -6,6 +6,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { SellerOrder } from "@/types";
 import { kes } from "@/lib/utils";
 import { EmptyState } from "@/components/EmptyState";
+import { C } from "@/lib/collections";
 
 const label = (s: string) => s.replaceAll("_", " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
 
@@ -45,7 +46,7 @@ export default function SellerOrders() {
 
   useEffect(() => {
     if (!user) return;
-    const q = query(collection(db, "sellerOrders"), where("sellerId", "==", user.uid), orderBy("createdAt", "desc"));
+    const q = query(collection(db, C.sellerOrders), where("sellerId", "==", user.uid), orderBy("createdAt", "desc"));
     return onSnapshot(q,
       (snap) => setOrders(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as SellerOrder & { id: string })),
       (e) => { setError(e.message); setOrders([]); });
@@ -64,9 +65,9 @@ export default function SellerOrders() {
   }
 
   return (
-    <section className="max-w-container mx-auto px-6 py-16">
-      <h1 className="font-display text-4xl mb-10">Orders</h1>
-      {error && <p className="text-sm text-red-600 mb-4">{error}</p>}
+    <section className="max-w-container mx-auto px-4 md:px-6 py-6 md:py-12">
+      <h1 className="font-display text-3xl md:text-4xl mb-6 md:mb-10">Orders</h1>
+      {error && <p className="text-sm text-red-400 mb-4">{error}</p>}
       {orders === null ? <p className="text-stone">Loading…</p> : orders.length === 0 ? (
         <EmptyState title="No orders yet" description="When a customer buys your products, their orders appear here." />
       ) : (
@@ -110,7 +111,7 @@ export default function SellerOrders() {
                   {actionsFor(o).map((a) => (
                     <button key={a.action} disabled={busyId === o.id} onClick={() => run(o.id, a.action)}
                       className={`text-sm border px-3 py-1.5 disabled:opacity-50 ${a.action === "CANCELLED"
-                        ? "border-red-200 text-red-700 hover:border-red-500"
+                        ? "border-red-400/40 text-red-400 hover:border-red-500"
                         : "border-obsidian/20 hover:border-champagne"}`}>
                       {a.text}
                     </button>

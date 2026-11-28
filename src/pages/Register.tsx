@@ -22,8 +22,8 @@ export default function Register() {
     setForm(f => ({ ...f, [k]: e.target.value }));
 
   return (
-    <section className="max-w-md mx-auto px-6 py-20">
-      <h1 className="font-display text-4xl mb-8">Create account</h1>
+    <section className="max-w-md mx-auto px-4 md:px-6 py-8 md:py-16">
+      <h1 className="font-display text-3xl md:text-4xl mb-6 md:mb-8">Create account</h1>
       <form onSubmit={submit} className="space-y-4">
         <input required placeholder="Full name" value={form.fullName} onChange={set("fullName")}
           className="w-full border border-obsidian/15 bg-white px-4 py-3 outline-none focus:border-champagne" />
@@ -33,9 +33,9 @@ export default function Register() {
           className="w-full border border-obsidian/15 bg-white px-4 py-3 outline-none focus:border-champagne" />
         <input required type="password" placeholder="Password" value={form.password} onChange={set("password")}
           className="w-full border border-obsidian/15 bg-white px-4 py-3 outline-none focus:border-champagne" />
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        {error && <p className="text-sm text-red-400">{error}</p>}
         <button disabled={busy}
-          className="w-full bg-obsidian text-ivory py-3 text-sm tracking-wide hover:bg-champagne transition-colors disabled:opacity-60">
+          className="w-full bg-gold text-ink font-semibold rounded-full py-3 text-sm tracking-wide hover:bg-gold-light transition-colors disabled:opacity-60">
           {busy ? "Creating…" : "Create account"}
         </button>
       </form>

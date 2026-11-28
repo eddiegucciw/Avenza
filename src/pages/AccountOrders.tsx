@@ -6,6 +6,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { Order } from "@/types";
 import { kes } from "@/lib/utils";
 import { EmptyState } from "@/components/EmptyState";
+import { C } from "@/lib/collections";
 
 export default function AccountOrders() {
   const { user } = useAuth();
@@ -13,15 +14,15 @@ export default function AccountOrders() {
     queryKey: ["orders", user?.uid],
     enabled: !!user,
     queryFn: async () => {
-      const q = query(collection(db, "orders"), where("customerId", "==", user!.uid), orderBy("createdAt", "desc"));
+      const q = query(collection(db, C.orders), where("customerId", "==", user!.uid), orderBy("createdAt", "desc"));
       const snap = await getDocs(q);
       return snap.docs.map(d => ({ id: d.id, ...d.data() })) as (Order & { id: string })[];
     }
   });
 
   return (
-    <section className="max-w-container mx-auto px-6 py-16">
-      <h1 className="font-display text-4xl mb-10">Your orders</h1>
+    <section className="max-w-container mx-auto px-4 md:px-6 py-6 md:py-12">
+      <h1 className="font-display text-3xl md:text-4xl mb-6 md:mb-10">Your orders</h1>
       {isLoading ? <p className="text-stone">Loading…</p> : orders.length === 0 ? (
         <EmptyState title="No orders yet" description="When you place an order it will appear here."
           action={<Link to="/shop" className="underline hover:text-champagne">Start shopping</Link>} />

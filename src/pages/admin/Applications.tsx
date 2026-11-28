@@ -5,6 +5,7 @@ import { db } from "@/lib/firebase";
 import { api } from "@/lib/api";
 import { SellerApplication } from "@/types";
 import { EmptyState } from "@/components/EmptyState";
+import { C } from "@/lib/collections";
 
 const TABS = ["PENDING", "APPROVED", "REJECTED", "SUSPENDED"] as const;
 
@@ -16,7 +17,7 @@ export default function AdminApplications() {
   const apps = useQuery({
     queryKey: ["admin-applications", tab],
     queryFn: async () => {
-      const snap = await getDocs(query(collection(db, "sellerApplications"), where("status", "==", tab)));
+      const snap = await getDocs(query(collection(db, C.sellerApplications), where("status", "==", tab)));
       return snap.docs.map((d) => ({ id: d.id, ...d.data() })) as (SellerApplication & { id: string })[];
     }
   });
@@ -42,7 +43,7 @@ export default function AdminApplications() {
   const btn = "text-sm border px-4 py-2 disabled:opacity-50";
 
   return (
-    <section className="max-w-container mx-auto px-6 py-16">
+    <section className="max-w-container mx-auto px-4 md:px-6 py-6 md:py-12">
       <h1 className="font-display text-4xl mb-6">Seller applications</h1>
       <div className="flex gap-2 mb-8 flex-wrap">
         {TABS.map((t) => (
@@ -52,7 +53,7 @@ export default function AdminApplications() {
           </button>
         ))}
       </div>
-      {error && <p className="text-sm text-red-600 mb-4">{error}</p>}
+      {error && <p className="text-sm text-red-400 mb-4">{error}</p>}
       {apps.isLoading ? <p className="text-stone">Loading…</p> : !apps.data?.length ? (
         <EmptyState title={`No ${tab.toLowerCase()} applications`} description="Applications will appear here." />
       ) : (
@@ -66,20 +67,20 @@ export default function AdminApplications() {
                 <p className="text-stone">{a.businessLocation}</p>
                 {a.verificationInfo && <p className="text-stone">Verification: {a.verificationInfo}</p>}
                 <p className="mt-3">{a.storeDescription}</p>
-                {a.rejectionReason && <p className="mt-2 text-red-700">Reason: {a.rejectionReason}</p>}
+                {a.rejectionReason && <p className="mt-2 text-red-400">Reason: {a.rejectionReason}</p>}
               </div>
               <div className="flex md:flex-col gap-2">
                 {a.status === "PENDING" && (
                   <>
                     <button disabled={busy === a.id} onClick={() => act(a.id, "approve")}
-                      className={`${btn} bg-obsidian text-ivory border-obsidian hover:bg-champagne`}>Approve</button>
+                      className={`${btn} bg-gold text-ink font-semibold rounded-full border-obsidian hover:bg-gold-light`}>Approve</button>
                     <button disabled={busy === a.id} onClick={() => act(a.id, "reject")}
                       className={`${btn} border-obsidian/20 hover:border-red-500`}>Reject</button>
                   </>
                 )}
                 {a.status === "APPROVED" && (
                   <button disabled={busy === a.id} onClick={() => act(a.id, "suspend")}
-                    className={`${btn} border-red-200 text-red-700 hover:border-red-500`}>Suspend seller</button>
+                    className={`${btn} border-red-400/40 text-red-400 hover:border-red-500`}>Suspend seller</button>
                 )}
                 {a.status === "SUSPENDED" && (
                   <button disabled={busy === a.id} onClick={() => act(a.id, "reinstate")}

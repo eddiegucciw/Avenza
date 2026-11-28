@@ -6,11 +6,15 @@ import { db } from "@/lib/firebase";
 import { Product, ProductImages, ProductVariant } from "@/types";
 import { useCartStore } from "@/features/cart/cart-store";
 import { kes } from "@/lib/utils";
+import { Heart } from "lucide-react";
+import { useWishlist } from "@/hooks/useWishlist";
+import { C } from "@/lib/collections";
 
 export default function ProductDetail() {
   const { productId } = useParams<{ productId: string }>();
   const nav = useNavigate();
   const add = useCartStore(s => s.add);
+  const wishlist = useWishlist();
   const [variant, setVariant] = useState<ProductVariant | null>(null);
   const [qty, setQty] = useState(1);
   const [activeImage, setActiveImage] = useState(0);
@@ -19,7 +23,7 @@ export default function ProductDetail() {
     queryKey: ["product", productId],
     enabled: !!productId,
     queryFn: async () => {
-      const snap = await getDoc(doc(db, "products", productId!));
+      const snap = await getDoc(doc(db, C.products, productId!));
       if (!snap.exists()) return null;
       return { id: snap.id, ...snap.data() } as Product & { id: string };
     }
@@ -29,7 +33,7 @@ export default function ProductDetail() {
     queryKey: ["productImages", productId],
     enabled: !!product,
     queryFn: async () => {
-      const snap = await getDoc(doc(db, "productImages", productId!));
+      const snap = await getDoc(doc(db, C.productImages, productId!));
       return snap.exists() ? (snap.data() as ProductImages).images ?? [] : [];
     }
   });
@@ -62,9 +66,13 @@ export default function ProductDetail() {
   }
 
   return (
-    <section className="max-w-container mx-auto px-6 py-12 grid md:grid-cols-2 gap-12">
+    <section className="max-w-container mx-auto px-4 md:px-6 py-6 md:py-12 grid md:grid-cols-2 gap-8 md:gap-12">
       <div>
-        <div className="aspect-[3/4] bg-white overflow-hidden mb-3">
+        <div className="relative aspect-[3/4] bg-paper rounded-3xl overflow-hidden mb-3">
+          <button aria-label="Wishlist" onClick={() => (wishlist.signedIn ? wishlist.toggle(product.id) : nav("/login"))}
+            className="absolute top-3 right-3 z-10 h-11 w-11 grid place-items-center rounded-full bg-paper shadow">
+            <Heart className={`w-6 h-6 ${wishlist.has(product.id) ? "fill-red-500 text-red-500" : "text-ink"}`} />
+          </button>
           {images[activeImage] ? (
             <img src={images[activeImage]} alt={product.name} className="w-full h-full object-cover" />
           ) : <div className="w-full h-full bg-obsidian/5" />}
@@ -72,7 +80,7 @@ export default function ProductDetail() {
         <div className="flex gap-2">
           {images.length > 1 && images.map((img, i) => (
             <button key={i} onClick={() => setActiveImage(i)}
-              className={`w-16 h-20 bg-white overflow-hidden border ${i === activeImage ? "border-champagne" : "border-transparent"}`}>
+              className={`w-16 h-20 bg-paper rounded-xl overflow-hidden border-2 ${i === activeImage ? "border-champagne" : "border-transparent"}`}>
               <img src={img} alt="" className="w-full h-full object-cover" />
             </button>
           ))}
@@ -82,7 +90,8 @@ export default function ProductDetail() {
       <div>
         <p className="text-xs tracking-[0.2em] text-stone mb-2">{product.brand || product.condition}</p>
         <h1 className="font-display text-4xl mb-3">{product.name}</h1>
-        <p className="text-2xl mb-6">{kes(price)}</p>
+        <p className="text-3xl font-display text-gold mb-1">{kes(price)}</p>
+        {product.discountedPriceKes ? <p className="text-stone line-through mb-5">{kes(product.priceKes)}</p> : <div className="mb-5" />}
 
         {product.variants.length > 0 && (
           <div className="mb-6">
@@ -92,7 +101,7 @@ export default function ProductDetail() {
                 <button key={v.variantId}
                   onClick={() => setVariant(v)}
                   disabled={v.stock <= 0}
-                  className={`px-3 py-2 text-sm border transition-colors disabled:opacity-40 ${
+                  className={`px-4 py-2 rounded-full text-sm border transition-colors disabled:opacity-40 ${
                     variant?.variantId === v.variantId
                       ? "border-champagne bg-champagne text-white"
                       : "border-obsidian/15 hover:border-champagne"
@@ -111,7 +120,7 @@ export default function ProductDetail() {
         </div>
 
         <button onClick={addToCart} disabled={!inStock}
-          className="w-full bg-obsidian text-ivory py-3 text-sm tracking-wide hover:bg-champagne transition-colors disabled:opacity-50">
+          className="w-full bg-gold text-ink font-semibold rounded-full py-3.5 shadow-gold text-sm tracking-wide hover:bg-gold-light transition-colors disabled:opacity-50">
           {inStock ? "Add to cart" : "Out of stock"}
         </button>
 

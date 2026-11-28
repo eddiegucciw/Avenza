@@ -1,5 +1,5 @@
-export const kes = (n: number) =>
-  new Intl.NumberFormat("en-KE", { style: "currency", currency: "KES", maximumFractionDigits: 0 }).format(n);
+/** Formats Kenyan shillings the way the design shows them: "KSh 2,999". */
+export const kes = (n: number) => `KSh ${Math.round(Number(n) || 0).toLocaleString("en-KE")}`;
 
 export const slugify = (s: string) =>
   s.toLowerCase().trim().replace(/[^\w\s-]/g, "").replace(/\s+/g, "-");

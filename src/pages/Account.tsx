@@ -6,7 +6,7 @@ export default function Account() {
   const { profile, user } = useAuth();
   const nav = useNavigate();
   return (
-    <section className="max-w-container mx-auto px-6 py-16">
+    <section className="max-w-container mx-auto px-4 md:px-6 py-6 md:py-12">
       <div className="flex justify-between items-center mb-10">
         <h1 className="font-display text-4xl">Account</h1>
         <button onClick={() => { logout(); nav("/"); }} className="text-sm border border-obsidian/20 px-4 py-2 hover:border-champagne">

@@ -5,6 +5,7 @@ import { compressImage, LIMITS } from "@/lib/images";
 import { useAuth } from "@/hooks/useAuth";
 import { slugify } from "@/lib/utils";
 import { Store } from "@/types";
+import { C } from "@/lib/collections";
 
 type Method = Store["fulfilmentMethods"][number];
 const METHODS: { id: Method; label: string }[] = [
@@ -25,7 +26,7 @@ export default function SellerStore() {
 
   useEffect(() => {
     if (!user) return;
-    getDoc(doc(db, "stores", user.uid)).then((s) => {
+    getDoc(doc(db, C.stores, user.uid)).then((s) => {
       if (!s.exists()) { setStore(null); return; }
       const d = s.data() as Store;
       setStore(d);
@@ -58,7 +59,7 @@ export default function SellerStore() {
     if (methods.length === 0) { setError("Choose at least one fulfilment method."); return; }
     setBusy(true); setMsg(null); setError(null);
     try {
-      await updateDoc(doc(db, "stores", user.uid), {
+      await updateDoc(doc(db, C.stores, user.uid), {
         ...form, slug: slugify(form.name), fulfilmentMethods: methods, updatedAt: serverTimestamp()
       });
       setMsg("Store saved.");
@@ -78,8 +79,8 @@ export default function SellerStore() {
   }
 
   return (
-    <section className="max-w-xl mx-auto px-6 py-16">
-      <h1 className="font-display text-4xl mb-8">Your store</h1>
+    <section className="max-w-xl mx-auto px-4 md:px-6 py-6 md:py-12">
+      <h1 className="font-display text-3xl md:text-4xl mb-6 md:mb-8">Your store</h1>
       <form onSubmit={save} className="space-y-4">
         <input required placeholder="Store name" value={form.name} onChange={set("name")} className={field} />
         <textarea required placeholder="Description" value={form.description} onChange={set("description")} rows={3} className={field} />
@@ -116,10 +117,10 @@ export default function SellerStore() {
           <input placeholder="Pickup address shown to customers" value={form.pickupAddress} onChange={set("pickupAddress")} className={field} />
         )}
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
-        {msg && <p className="text-sm text-green-700">{msg}</p>}
+        {error && <p className="text-sm text-red-400">{error}</p>}
+        {msg && <p className="text-sm text-green-400">{msg}</p>}
         <button disabled={busy}
-          className="w-full bg-obsidian text-ivory py-3 text-sm tracking-wide hover:bg-champagne transition-colors disabled:opacity-60">
+          className="w-full bg-gold text-ink font-semibold rounded-full py-3 text-sm tracking-wide hover:bg-gold-light transition-colors disabled:opacity-60">
           {busy ? "Saving…" : "Save store"}
         </button>
       </form>

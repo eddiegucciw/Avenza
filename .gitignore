@@ -11,3 +11,6 @@ firestore-debug.log
 .DS_Store
 service-account*.json
 *-firebase-adminsdk-*.json
+
+# Generated from public/design.png at build time
+public/brand/

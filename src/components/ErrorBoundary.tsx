@@ -23,7 +23,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
           <h1 className="text-xl mb-3">Something went wrong</h1>
           <p className="text-stone text-sm mb-6 break-words">{this.state.error.message}</p>
           <button onClick={() => { window.location.href = "/"; }}
-            className="bg-obsidian text-ivory px-6 py-3 text-sm hover:bg-champagne transition-colors">
+            className="bg-gold text-ink font-semibold rounded-full px-6 py-3 text-sm hover:bg-gold-light transition-colors">
             Back to home
           </button>
         </div>

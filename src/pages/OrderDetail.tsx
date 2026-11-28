@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 import { Order, SellerOrder } from "@/types";
 import { kes } from "@/lib/utils";
+import { C } from "@/lib/collections";
 
 const label = (s: string) => s.replaceAll("_", " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
 
@@ -21,7 +22,7 @@ export default function OrderDetail() {
   useEffect(() => {
     if (!orderId) return;
     return onSnapshot(
-      doc(db, "orders", orderId),
+      doc(db, C.orders, orderId),
       (s) => setOrder(s.exists() ? ({ id: s.id, ...s.data() } as Order & { id: string }) : null),
       () => setOrder(null)
     );
@@ -29,7 +30,7 @@ export default function OrderDetail() {
 
   useEffect(() => {
     if (!orderId || !user) return;
-    const q = query(collection(db, "sellerOrders"), where("orderId", "==", orderId), where("customerId", "==", user.uid));
+    const q = query(collection(db, C.sellerOrders), where("orderId", "==", orderId), where("customerId", "==", user.uid));
     return onSnapshot(q, (snap) => setParts(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as SellerOrder & { id: string })));
   }, [orderId, user]);
 
@@ -51,7 +52,7 @@ export default function OrderDetail() {
   const waitingForMpesa = order.paymentMethod === "MPESA" && order.status === "PENDING_PAYMENT";
 
   return (
-    <section className="max-w-3xl mx-auto px-6 py-16">
+    <section className="max-w-3xl mx-auto px-4 md:px-6 py-6 md:py-12">
       <Link to="/account/orders" className="text-sm text-stone hover:text-champagne">← All orders</Link>
       <h1 className="font-display text-4xl mt-4 mb-2">Order #{order.id.slice(-8)}</h1>
       <p className="text-stone mb-8">Placed {order.createdAt?.toDate?.().toLocaleString?.() ?? "just now"}</p>
@@ -71,7 +72,7 @@ export default function OrderDetail() {
         </div>
       )}
       {order.status === "CANCELLED" && order.paymentStatus === "FAILED" && (
-        <div className="border border-red-200 bg-white p-5 mb-6 text-sm text-red-700">
+        <div className="border border-red-400/40 bg-white p-5 mb-6 text-sm text-red-400">
           This order was cancelled because the M-PESA payment didn't go through. You were not charged.
         </div>
       )}

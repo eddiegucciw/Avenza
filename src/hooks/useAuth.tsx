@@ -3,6 +3,7 @@ import { onAuthStateChanged, User } from "firebase/auth";
 import { doc, onSnapshot } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 import { UserProfile } from "@/types";
+import { C } from "@/lib/collections";
 
 interface Ctx { user: User | null; profile: UserProfile | null; loading: boolean }
 const AuthCtx = createContext<Ctx>({ user: null, profile: null, loading: true });
@@ -21,7 +22,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!user) return;
     return onSnapshot(
-      doc(db, "users", user.uid),
+      doc(db, C.users, user.uid),
       (snap) => {
         setProfile(snap.exists() ? (snap.data() as UserProfile) : null);
         setLoading(false);

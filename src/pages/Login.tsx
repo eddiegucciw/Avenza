@@ -30,8 +30,8 @@ export default function Login() {
   }
 
   return (
-    <section className="max-w-md mx-auto px-6 py-20">
-      <h1 className="font-display text-4xl mb-8">Sign in</h1>
+    <section className="max-w-md mx-auto px-4 md:px-6 py-8 md:py-16">
+      <h1 className="font-display text-3xl md:text-4xl mb-6 md:mb-8">Sign in</h1>
       <form onSubmit={submit} className="space-y-4">
         <input required type="email" placeholder="Email" value={email}
           onChange={e => setEmail(e.target.value)}
@@ -39,10 +39,10 @@ export default function Login() {
         <input required type="password" placeholder="Password" value={password}
           onChange={e => setPassword(e.target.value)}
           className="w-full border border-obsidian/15 bg-white px-4 py-3 outline-none focus:border-champagne" />
-        {error && <p className="text-sm text-red-600">{error}</p>}
-        {info && <p className="text-sm text-green-700">{info}</p>}
+        {error && <p className="text-sm text-red-400">{error}</p>}
+        {info && <p className="text-sm text-green-400">{info}</p>}
         <button disabled={busy}
-          className="w-full bg-obsidian text-ivory py-3 text-sm tracking-wide hover:bg-champagne transition-colors disabled:opacity-60">
+          className="w-full bg-gold text-ink font-semibold rounded-full py-3 text-sm tracking-wide hover:bg-gold-light transition-colors disabled:opacity-60">
           {busy ? "Signing in…" : "Sign in"}
         </button>
       </form>
