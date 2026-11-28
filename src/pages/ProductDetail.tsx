@@ -3,7 +3,7 @@ import { doc, getDoc } from "firebase/firestore";
 import { useParams, useNavigate } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { db } from "@/lib/firebase";
-import { Product, ProductVariant } from "@/types";
+import { Product, ProductImages, ProductVariant } from "@/types";
 import { useCartStore } from "@/features/cart/cart-store";
 import { kes } from "@/lib/utils";
 
@@ -25,6 +25,15 @@ export default function ProductDetail() {
     }
   });
 
+  const { data: gallery } = useQuery({
+    queryKey: ["productImages", productId],
+    enabled: !!product,
+    queryFn: async () => {
+      const snap = await getDoc(doc(db, "productImages", productId!));
+      return snap.exists() ? (snap.data() as ProductImages).images ?? [] : [];
+    }
+  });
+
   useEffect(() => {
     if (product && product.variants.length > 0) setVariant(product.variants.find(v => v.stock > 0) ?? product.variants[0]);
   }, [product]);
@@ -33,6 +42,7 @@ export default function ProductDetail() {
   if (!product) return <div className="p-20 text-center text-stone">Product not found.</div>;
 
   const price = product.discountedPriceKes ?? product.priceKes;
+  const images = gallery?.length ? gallery : product.coverImage ? [product.coverImage] : [];
   const inStock = (variant?.stock ?? 0) > 0;
 
   function addToCart() {
@@ -42,7 +52,7 @@ export default function ProductDetail() {
       variantId: variant.variantId,
       sellerId: product!.sellerId,
       name: product!.name,
-      image: product!.images[0]?.url ?? "",
+      image: product!.thumbnail ?? "",
       size: variant.size,
       colour: variant.colour,
       unitPriceKes: price,
@@ -55,15 +65,15 @@ export default function ProductDetail() {
     <section className="max-w-container mx-auto px-6 py-12 grid md:grid-cols-2 gap-12">
       <div>
         <div className="aspect-[3/4] bg-white overflow-hidden mb-3">
-          {product.images[activeImage]?.url ? (
-            <img src={product.images[activeImage].url} alt={product.name} className="w-full h-full object-cover" />
+          {images[activeImage] ? (
+            <img src={images[activeImage]} alt={product.name} className="w-full h-full object-cover" />
           ) : <div className="w-full h-full bg-obsidian/5" />}
         </div>
         <div className="flex gap-2">
-          {product.images.map((img, i) => (
+          {images.length > 1 && images.map((img, i) => (
             <button key={i} onClick={() => setActiveImage(i)}
               className={`w-16 h-20 bg-white overflow-hidden border ${i === activeImage ? "border-champagne" : "border-transparent"}`}>
-              <img src={img.url} alt="" className="w-full h-full object-cover" />
+              <img src={img} alt="" className="w-full h-full object-cover" />
             </button>
           ))}
         </div>

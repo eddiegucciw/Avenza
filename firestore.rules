@@ -78,6 +78,26 @@ service cloud.firestore {
       allow delete: if isAdmin() || (ownsIt() && resource.data.status != 'PUBLISHED');
     }
 
+    // Product photo galleries (compressed JPEG data URLs), one document per product.
+    // Images are stored in Firestore only — this project does not use Firebase Storage.
+    match /productImages/{productId} {
+      function productNow() { return get(/databases/$(database)/documents/products/$(productId)).data; }
+      function productAfter() { return getAfter(/databases/$(database)/documents/products/$(productId)).data; }
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.sellerId == uid())
+        || productNow().status == 'PUBLISHED';
+      // Written together with the product in one batch; a published listing's photos
+      // can only change by sending the product back for approval.
+      allow create, update: if isSeller()
+        && request.resource.data.sellerId == uid()
+        && request.resource.data.images is list
+        && request.resource.data.images.size() <= 6
+        && productAfter().sellerId == uid()
+        && productAfter().status in ['DRAFT', 'PENDING_APPROVAL', 'ARCHIVED']
+        && (resource == null || resource.data.sellerId == uid());
+      allow delete: if isAdmin();
+    }
+
     // Orders, seller orders and payments are written only by the server.
     match /orders/{id} {
       allow read: if signedIn() && (resource.data.customerId == uid() || isAdmin());

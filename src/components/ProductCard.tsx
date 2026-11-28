@@ -7,8 +7,8 @@ export function ProductCard({ product }: { product: Product & { id: string } }) 
   return (
     <Link to={`/product/${product.id}`} className="group block">
       <div className="aspect-[3/4] bg-white overflow-hidden">
-        {product.images?.[0]?.url ? (
-          <img src={product.images[0].url} alt={product.name}
+        {product.coverImage ? (
+          <img src={product.coverImage} alt={product.name} loading="lazy"
             className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-500" />
         ) : (
           <div className="w-full h-full bg-obsidian/5" />

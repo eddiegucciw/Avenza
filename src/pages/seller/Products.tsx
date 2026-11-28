@@ -40,7 +40,7 @@ export default function SellerProducts() {
             <Link key={p.id} to={`/seller/products/${p.id}`}
               className="grid grid-cols-[80px_1fr_auto] gap-4 py-4 hover:bg-ivory items-center">
               <div className="w-20 h-24 bg-white overflow-hidden">
-                {p.images?.[0]?.url && <img src={p.images[0].url} alt="" className="w-full h-full object-cover" />}
+                {p.thumbnail && <img src={p.thumbnail} alt="" className="w-full h-full object-cover" />}
               </div>
               <div>
                 <p className="font-medium">{p.name}</p>

@@ -115,7 +115,7 @@ export default handler(async (req) => {
 
       const line = {
         productId: it.productId, variantId: it.variantId, sellerId: String(p.sellerId),
-        name: String(p.name), image: p.images?.[0]?.url ?? "", size: v.size, colour: v.colour,
+        name: String(p.name), image: typeof p.thumbnail === "string" ? p.thumbnail : "", size: v.size, colour: v.colour,
         unitPriceKes, qty: it.qty, lineTotalKes
       };
       allLines.push(line);

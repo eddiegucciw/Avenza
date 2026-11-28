@@ -18,7 +18,11 @@ export interface ProductVariant {
   stock: number;
 }
 
-export interface ProductImage { url: string; path: string; order: number }
+/** Full photo gallery, stored separately at productImages/{productId} (JPEG data URLs). */
+export interface ProductImages {
+  sellerId: string;
+  images: string[];
+}
 
 export interface Product {
   productId: string;
@@ -30,10 +34,14 @@ export interface Product {
   categoryId: string;
   priceKes: number;
   discountedPriceKes: number | null;
-  images: ProductImage[];
+  /** Compressed JPEG data URLs stored in Firestore (no Firebase Storage). */
+  coverImage: string;
+  thumbnail: string;
+  imageCount: number;
   variants: ProductVariant[];
   condition: "NEW" | "USED";
   status: "DRAFT" | "PENDING_APPROVAL" | "PUBLISHED" | "REJECTED" | "ARCHIVED";
+  rejectionReason?: string;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
