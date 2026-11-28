@@ -3,6 +3,7 @@ import { collection, getAggregateFromServer, getCountFromServer, query, sum, whe
 import { Link } from "react-router-dom";
 import { db } from "@/lib/firebase";
 import { kes } from "@/lib/utils";
+import { C } from "@/lib/collections";
 
 const count = async (col: string, ...clauses: QueryConstraint[]) =>
   (await getCountFromServer(query(collection(db, col), ...clauses))).data().count;
@@ -15,17 +16,17 @@ export default function AdminDashboard() {
     queryKey: ["admin-stats"],
     queryFn: async () => {
       const [users, sellers, applications, live, pendingProducts, orders, activeSubs, merch, subs, payOk, payAll] = await Promise.all([
-        count("users"),
-        count("users", where("role", "==", "seller")),
-        count("sellerApplications", where("status", "==", "PENDING")),
-        count("products", where("status", "==", "PUBLISHED")),
-        count("products", where("status", "==", "PENDING_APPROVAL")),
-        count("orders"),
-        count("subscriptions", where("status", "==", "ACTIVE")),
-        total("payments"),
-        total("subscriptionPayments"),
-        count("payments", where("status", "==", "SUCCESSFUL")),
-        count("payments", where("status", "in", ["SUCCESSFUL", "FAILED", "CANCELLED", "EXPIRED"]))
+        count(C.users),
+        count(C.users, where("role", "==", "seller")),
+        count(C.sellerApplications, where("status", "==", "PENDING")),
+        count(C.products, where("status", "==", "PUBLISHED")),
+        count(C.products, where("status", "==", "PENDING_APPROVAL")),
+        count(C.orders),
+        count(C.subscriptions, where("status", "==", "ACTIVE")),
+        total(C.payments),
+        total(C.subscriptionPayments),
+        count(C.payments, where("status", "==", "SUCCESSFUL")),
+        count(C.payments, where("status", "in", ["SUCCESSFUL", "FAILED", "CANCELLED", "EXPIRED"]))
       ]);
       return { users, sellers, applications, live, pendingProducts, orders, activeSubs, merch, subs,
         successRate: payAll ? `${Math.round((payOk / payAll) * 100)}%` : "—" };
@@ -43,8 +44,8 @@ export default function AdminDashboard() {
   );
 
   return (
-    <section className="max-w-container mx-auto px-6 py-16">
-      <h1 className="font-display text-4xl mb-10">Admin dashboard</h1>
+    <section className="max-w-container mx-auto px-4 md:px-6 py-6 md:py-12">
+      <h1 className="font-display text-3xl md:text-4xl mb-6 md:mb-10">Admin dashboard</h1>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
         {card("Users", s?.users)}
         {card("Sellers", s?.sellers)}

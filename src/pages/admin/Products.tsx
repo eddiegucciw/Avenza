@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { Product } from "@/types";
 import { kes } from "@/lib/utils";
 import { EmptyState } from "@/components/EmptyState";
+import { C } from "@/lib/collections";
 
 export default function AdminProducts() {
   const [busy, setBusy] = useState<string | null>(null);
@@ -13,7 +14,7 @@ export default function AdminProducts() {
   const products = useQuery({
     queryKey: ["admin-pending-products"],
     queryFn: async () => {
-      const snap = await getDocs(query(collection(db, "products"), where("status", "==", "PENDING_APPROVAL")));
+      const snap = await getDocs(query(collection(db, C.products), where("status", "==", "PENDING_APPROVAL")));
       return snap.docs.map((d) => ({ id: d.id, ...d.data() })) as (Product & { id: string })[];
     }
   });
@@ -37,9 +38,9 @@ export default function AdminProducts() {
   }
 
   return (
-    <section className="max-w-container mx-auto px-6 py-16">
-      <h1 className="font-display text-4xl mb-10">Products awaiting approval</h1>
-      {error && <p className="text-sm text-red-600 mb-4">{error}</p>}
+    <section className="max-w-container mx-auto px-4 md:px-6 py-6 md:py-12">
+      <h1 className="font-display text-3xl md:text-4xl mb-6 md:mb-10">Products awaiting approval</h1>
+      {error && <p className="text-sm text-red-400 mb-4">{error}</p>}
       {products.isLoading ? <p className="text-stone">Loading…</p> : !products.data?.length ? (
         <EmptyState title="Nothing to review" description="New and edited listings from sellers appear here." />
       ) : (
@@ -66,7 +67,7 @@ export default function AdminProducts() {
               </div>
               <div className="flex md:flex-col gap-2">
                 <button disabled={busy === p.id} onClick={() => act(p.id, "approve")}
-                  className="text-sm px-4 py-2 bg-obsidian text-ivory hover:bg-champagne disabled:opacity-50">Approve</button>
+                  className="text-sm px-4 py-2 bg-gold text-ink font-semibold rounded-full hover:bg-gold-light disabled:opacity-50">Approve</button>
                 <button disabled={busy === p.id} onClick={() => act(p.id, "reject")}
                   className="text-sm px-4 py-2 border border-obsidian/20 hover:border-red-500 disabled:opacity-50">Reject</button>
               </div>

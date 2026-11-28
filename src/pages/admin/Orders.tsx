@@ -4,18 +4,19 @@ import { db } from "@/lib/firebase";
 import { Order } from "@/types";
 import { kes } from "@/lib/utils";
 import { EmptyState } from "@/components/EmptyState";
+import { C } from "@/lib/collections";
 
 export default function AdminOrders() {
   const { data: orders = [], isLoading } = useQuery({
     queryKey: ["admin-orders"],
     queryFn: async () => {
-      const snap = await getDocs(query(collection(db, "orders"), orderBy("createdAt", "desc")));
+      const snap = await getDocs(query(collection(db, C.orders), orderBy("createdAt", "desc")));
       return snap.docs.map(d => ({ id: d.id, ...d.data() })) as (Order & { id: string })[];
     }
   });
   return (
-    <section className="max-w-container mx-auto px-6 py-16">
-      <h1 className="font-display text-4xl mb-10">Orders</h1>
+    <section className="max-w-container mx-auto px-4 md:px-6 py-6 md:py-12">
+      <h1 className="font-display text-3xl md:text-4xl mb-6 md:mb-10">Orders</h1>
       {isLoading ? <p className="text-stone">Loading…</p> : orders.length === 0 ? (
         <EmptyState title="No orders yet" description="All customer orders across sellers will appear here." />
       ) : (
