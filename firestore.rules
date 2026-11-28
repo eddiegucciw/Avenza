@@ -1,1 +1,79 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    function role() { return get(/databases/$(database)/documents/users/$(uid())).data.role; }
+    function isAdmin() { return signedIn() && role() == 'admin'; }
+    function isSeller() { return signedIn() && role() == 'seller'; }
 
+    match /users/{userId} {
+      allow read: if signedIn() && (uid() == userId || isAdmin());
+      allow create: if signedIn() && uid() == userId
+        && request.resource.data.role == 'customer'
+        && request.resource.data.suspended == false;
+      allow update: if isAdmin()
+        || (signedIn() && uid() == userId
+            && !request.resource.data.diff(resource.data).affectedKeys()
+                .hasAny(['role','suspended','createdAt']));
+      allow delete: if isAdmin();
+    }
+
+    match /sellerApplications/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.userId == uid());
+      allow create: if signedIn() && request.resource.data.userId == uid()
+        && request.resource.data.status == 'PENDING';
+      allow update, delete: if isAdmin();
+    }
+
+    match /stores/{id} {
+      allow read: if true;
+      allow create: if isSeller() && request.resource.data.sellerId == uid();
+      allow update, delete: if isAdmin() || (isSeller() && resource.data.sellerId == uid());
+    }
+
+    match /subscriptionPlans/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /subscriptions/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.sellerId == uid());
+      allow write: if false;
+    }
+
+    match /categories/{id} { allow read: if true; allow write: if isAdmin(); }
+
+    match /products/{id} {
+      allow read: if resource.data.status == 'PUBLISHED' || isAdmin()
+        || (signedIn() && resource.data.sellerId == uid());
+      allow create: if isSeller() && request.resource.data.sellerId == uid()
+        && request.resource.data.status in ['DRAFT','PENDING_APPROVAL'];
+      allow update: if isAdmin() || (isSeller() && resource.data.sellerId == uid());
+      allow delete: if isAdmin() || (isSeller() && resource.data.sellerId == uid());
+    }
+
+    match /orders/{id} {
+      allow read: if signedIn() && (resource.data.customerId == uid() || isAdmin()
+        || resource.data.sellerIds.hasAny([uid()]));
+      allow write: if false;
+    }
+    match /orders/{id}/sellerOrders/{sid} {
+      allow read: if isAdmin() || (signedIn() && resource.data.sellerId == uid());
+      allow update: if signedIn() && resource.data.sellerId == uid();
+      allow create, delete: if false;
+    }
+
+    match /payments/{id} {
+      allow read: if signedIn() && (resource.data.customerId == uid() || isAdmin());
+      allow write: if false;
+    }
+
+    match /notifications/{id} {
+      allow read: if signedIn() && resource.data.userId == uid();
+      allow update: if signedIn() && resource.data.userId == uid()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow create, delete: if false;
+    }
+    match /platformSettings/{id} { allow read: if true; allow write: if isAdmin(); }
+  }
+}
