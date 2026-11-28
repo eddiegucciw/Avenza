@@ -11,7 +11,7 @@ The browser talks to Firebase directly for reading data, and to small **Vercel A
 - Admins: dashboard with real counts and separate merchandise/subscription revenue, approve/reject/suspend sellers, approve/reject products, create and price plans, set the delivery fee and turn cash on delivery on or off, view users and orders.
 - Security: server-calculated totals, stock reserved inside a Firestore transaction, failed payments release stock, idempotent M-PESA callback with a secret URL and amount check, strict Firestore and Storage rules, roles changeable only on the server.
 
-**Not built yet:** chat, notifications, reviews, favourites, Android app, App Check, automated tests, subscription expiry reminders.
+**Not built yet:** chat, notifications, reviews, favourites, App Check, automated tests, subscription expiry reminders.
 
 ## Project layout
 
@@ -74,6 +74,20 @@ Sign out and back in; the **Admin** link appears. Go to **Admin → Subscription
 4. The callback URL is set automatically to `APP_URL/api/payments/mpesa-callback?secret=…`. It must be a public HTTPS URL, so test payments on your Vercel deployment, not localhost.
 
 If M-PESA variables are missing, checkout shows "M-PESA payments are not configured yet" and cash on delivery still works. Payments are never faked.
+
+## 5. Android app
+
+The Android app (Capacitor 8, package `com.avenza.marketplace`) opens your live Vercel site, so it shares the same backend, database and accounts.
+
+1. In GitHub → **Settings → Secrets and variables → Actions → Variables**, add `APP_URL` (your Vercel URL).
+2. Push to `main` or run **Actions → Android build → Run workflow**.
+3. Download **avenza-debug-apk** from the finished run and install it on your phone.
+
+For Play Store releases, create a keystore once (`keytool -genkey -v -keystore avenza.jks -keyalg RSA -keysize 2048 -validity 10000 -alias avenza`) and add these **secrets**: `ANDROID_KEYSTORE_BASE64` (output of `base64 -w0 avenza.jks`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. The workflow then also builds a signed APK and AAB. Never commit the keystore.
+
+## Troubleshooting a blank page
+
+If the site shows a message saying Firebase isn't connected, add the `VITE_FIREBASE_*` variables in Vercel and **redeploy**. Vite reads them at build time, so adding them without redeploying has no effect.
 
 ## Run locally
 
