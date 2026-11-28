@@ -7,6 +7,7 @@
     "node": "22.x"
   },
   "scripts": {
+    "prebuild": "node scripts/brand-assets.mjs",
     "dev": "vite",
     "dev:full": "vercel dev",
     "build": "vite build",
@@ -14,7 +15,8 @@
     "preview": "vite preview",
     "emu": "firebase emulators:start",
     "make-admin": "node scripts/make-admin.mjs",
-    "android": "npm run build && npx cap sync android && npx cap open android"
+    "android": "npm run build && npx cap sync android && npx cap open android",
+    "capacitor:sync:after": "node scripts/android-assets.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.0.0",
@@ -37,6 +39,7 @@
     "@vitejs/plugin-react": "4.3.1",
     "autoprefixer": "10.4.20",
     "postcss": "8.4.47",
+    "sharp": "^0.33.5",
     "tailwindcss": "3.4.11",
     "typescript": "5.5.4",
     "vite": "5.4.6"

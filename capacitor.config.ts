@@ -9,7 +9,7 @@ const config: CapacitorConfig = {
   appId: "com.avenza.marketplace",
   appName: "AVENZA",
   webDir: "dist",
-  backgroundColor: "#F4F0E8",
+  backgroundColor: "#0B0B0D",
   ...(url ? { server: { url, cleartext: false } } : {}),
   android: {
     allowMixedContent: false
