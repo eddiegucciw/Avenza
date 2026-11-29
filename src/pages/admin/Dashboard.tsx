@@ -61,6 +61,7 @@ export default function AdminDashboard() {
         {card("Subscription revenue", s ? kes(s.subs) : undefined)}
       </div>
       <div className="grid md:grid-cols-3 gap-4">
+        {tile("/admin/pochi", "Confirm Pochi la Biashara payments")}
         {tile("/admin/applications", "Review seller applications")}
         {tile("/admin/products", "Moderate products")}
         {tile("/admin/orders", "View orders")}

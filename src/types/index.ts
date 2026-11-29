@@ -140,7 +140,7 @@ export interface Order {
   deliveryInstructions: string;
   deliveryLocation?: { lat: number; lng: number } | null;
   fulfilment: "DELIVERY" | "PICKUP";
-  paymentMethod: "MPESA" | "COD";
+  paymentMethod: "MPESA" | "COD" | "POCHI";
   subtotalKes: number;
   deliveryKes: number;
   totalKes: number;
@@ -149,6 +149,7 @@ export interface Order {
   items: OrderItem[];
   sellerIds: string[];
   cancelReason?: string;
+  pochiCode?: string;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
@@ -172,7 +173,7 @@ export interface SellerOrder {
   pickupAddress: string;
   deliveryLocation?: { lat: number; lng: number } | null;
   fulfilment: "DELIVERY" | "PICKUP";
-  paymentMethod: "MPESA" | "COD";
+  paymentMethod: "MPESA" | "COD" | "POCHI";
   items: OrderItem[];
   subtotalKes: number;
   deliveryKes: number;
@@ -220,4 +221,9 @@ export interface ChatMessage {
 export interface PlatformSettings {
   deliveryFeeKes?: number;
   codEnabled?: boolean;
+  /** Automatic M-PESA prompt (needs a Paybill/Till on Daraja). */
+  stkEnabled?: boolean;
+  /** Pochi la Biashara number customers and sellers send money to; empty = off. */
+  pochiNumber?: string;
+  pochiName?: string;
 }
