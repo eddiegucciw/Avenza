@@ -48,7 +48,7 @@ export function Header() {
             <NavLink to="/categories" className={link}>Categories</NavLink>
             <NavLink to="/wishlist" className={link}>Wishlist</NavLink>
             <NavLink to="/account" className={link}>Account</NavLink>
-            {profile?.role === "seller" && <NavLink to="/seller" className={link}>Seller</NavLink>}
+            {(profile?.role === "seller" || profile?.role === "admin") && <NavLink to="/seller" className={link}>Seller</NavLink>}
             {profile?.role === "admin" && <NavLink to="/admin" className={link}>Admin</NavLink>}
             {!user && <NavLink to="/login" className={link}>Sign in</NavLink>}
           </nav>

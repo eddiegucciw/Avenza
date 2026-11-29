@@ -10,8 +10,8 @@ export default function More() {
     { to: "/cart", label: "Cart", icon: ShoppingCart, show: true },
     { to: "/account/orders", label: "My orders", icon: Package, show: !!user },
     { to: "/notifications", label: "Notifications", icon: Bell, show: !!user },
-    { to: "/seller-registration", label: "Sell on AVENZA", icon: Store, show: profile?.role !== "seller" && profile?.role !== "admin" },
-    { to: "/seller", label: "Seller dashboard", icon: LayoutDashboard, show: profile?.role === "seller" },
+    { to: "/seller-registration", label: "Sell on AVENZA", icon: Store, show: profile?.role !== "seller" },
+    { to: "/seller", label: "Seller dashboard", icon: LayoutDashboard, show: profile?.role === "seller" || profile?.role === "admin" },
     { to: "/admin", label: "Admin dashboard", icon: ShieldCheck, show: profile?.role === "admin" }
   ].filter((i) => i.show);
 

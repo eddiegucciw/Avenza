@@ -43,7 +43,9 @@ function RequireRole({ role, children }: { role: "seller" | "admin"; children: J
   const { user, profile, loading } = useAuth();
   if (loading) return <div className="p-20 text-center text-stone">Loading…</div>;
   if (!user) return <Navigate to="/login" replace />;
-  if (profile?.role !== role) return <Navigate to="/" replace />;
+  // Admins can also use the seller pages for their own store.
+  const ok = profile?.role === role || (role === "seller" && profile?.role === "admin");
+  if (!ok) return <Navigate to="/" replace />;
   return children;
 }
 

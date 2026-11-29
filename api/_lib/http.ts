@@ -44,7 +44,9 @@ export async function requireRole(req: VercelRequest, role: "admin" | "seller") 
   const profile = await getProfile(uid);
   if (!profile) throw new HttpError(403, "Your account profile is missing.");
   if (profile.suspended === true) throw new HttpError(403, "Your account is suspended.");
-  if (profile.role !== role) {
+  // An admin can also run their own store, so admins pass seller checks too.
+  const ok = profile.role === role || (role === "seller" && profile.role === "admin");
+  if (!ok) {
     throw new HttpError(403, role === "admin" ? "Administrators only." : "Approved sellers only.");
   }
   return { uid, profile };
