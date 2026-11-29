@@ -72,10 +72,11 @@ export default function SellerDashboard() {
         {stat("All products", data?.products)}
       </div>
 
-      <div className="grid md:grid-cols-4 gap-4">
+      <div className="grid md:grid-cols-5 gap-4">
         {tile("/seller/store", "Store", "Manage store profile")}
         {tile("/seller/products", "Products", "Manage products & stock")}
         {tile("/seller/orders", "Orders", "Fulfil orders")}
+        {tile("/chats", "Messages", "Chat with customers")}
         {tile("/seller/subscription", "Subscription", active ? `Active until ${new Date(expires).toLocaleDateString()}` : "Choose a plan")}
       </div>
     </section>
