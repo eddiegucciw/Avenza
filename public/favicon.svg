@@ -1,1 +1,43 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0B0B0D"/><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFD36B"/><stop offset=".5" stop-color="#F5B52E"/><stop offset="1" stop-color="#C98A12"/></linearGradient></defs><g transform="translate(64 112) scale(0.857)"><path fill="url(#g)" d="M0 300 L185 22 L238 98 L150 232 L262 205 L215 250 L120 272 L100 300 Z"/><path fill="url(#g)" d="M185 22 L290 22 L448 300 L345 300 Z"/><path fill="#000" opacity=".18" d="M264 160 L368 160 L448 300 L345 300 Z"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0B0B0D"/><g transform="translate(56 66) scale(1.25)">
+  <defs>
+    <linearGradient id="avzG" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFE29A"/>
+      <stop offset=".35" stop-color="#F7C04A"/>
+      <stop offset=".7" stop-color="#E39B1B"/>
+      <stop offset="1" stop-color="#B9770C"/>
+    </linearGradient>
+    <linearGradient id="avzGside" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8F5A06"/>
+      <stop offset="1" stop-color="#C98A12"/>
+    </linearGradient>
+    <linearGradient id="avzSwoosh" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#C98A12"/>
+      <stop offset=".5" stop-color="#FFD36B"/>
+      <stop offset="1" stop-color="#F5B52E"/>
+    </linearGradient>
+    <filter id="avzGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="7" result="b"/>
+      <feFlood flood-color="#FFA41B" flood-opacity=".85"/>
+      <feComposite in2="b" operator="in" result="glow"/>
+      <feMerge><feMergeNode in="glow"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <g filter="url(#avzGlow)">
+    <!-- handles -->
+    <path d="M118 92 C118 30 168 30 168 92" fill="none" stroke="url(#avzG)" stroke-width="11" stroke-linecap="round"/>
+    <path d="M150 92 C150 22 208 22 208 92" fill="none" stroke="url(#avzG)" stroke-width="11" stroke-linecap="round"/>
+    <!-- bag side and front -->
+    <path d="M72 92 L92 92 L66 250 L46 244 Z" fill="url(#avzGside)"/>
+    <path d="M92 92 L238 92 L276 250 L66 250 Z" fill="url(#avzG)"/>
+    <!-- black "A" cut out of the bag -->
+    <path d="M168 118 L232 250 L104 250 Z" fill="#0B0B0D"/>
+    <!-- hanger inside the A -->
+    <g fill="none" stroke="url(#avzG)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M160 158 C160 148 176 148 176 158 C176 166 168 166 168 174"/>
+      <path d="M168 174 L140 196 L196 196 Z"/>
+    </g>
+    <!-- swoosh (the A's crossbar) -->
+    <path d="M18 262 C110 236 214 196 306 140 C266 186 170 236 18 262 Z" fill="url(#avzSwoosh)"/>
+    <path d="M262 118 C302 112 318 128 300 150" fill="none" stroke="url(#avzSwoosh)" stroke-width="7" stroke-linecap="round"/>
+  </g>
+</g></svg>
