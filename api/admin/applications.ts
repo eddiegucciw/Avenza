@@ -10,6 +10,37 @@ export default handler(async (req) => {
   const applicationId = str(body.applicationId, 128);
   const action = str(body.action, 20);
   const reason = str(body.reason, 500);
+
+  // The admin opens their own store directly — no application to review.
+  if (action === "selfCreate") {
+    const s = (body.store ?? {}) as Record<string, unknown>;
+    const storeName = str(s.storeName, 80);
+    if (!storeName) throw new HttpError(400, "Enter a store name.");
+    const logoUrl = typeof s.logoUrl === "string" && s.logoUrl.startsWith("data:image/") && s.logoUrl.length < 300_000 ? s.logoUrl : "";
+    const location = str(s.businessLocation, 120);
+    const now = FieldValue.serverTimestamp();
+    const storeRef = db.doc(`${C.stores}/${adminId}`);
+    const existing = await storeRef.get();
+    const batch = db.batch();
+    batch.set(db.doc(`${C.sellerApplications}/${adminId}`), {
+      userId: adminId, email: str(s.email, 120), fullName: str(s.fullName, 80), phone: str(s.phone, 20),
+      storeName, storeDescription: str(s.storeDescription, 1000), businessLocation: location,
+      verificationInfo: str(s.verificationInfo, 120), logoUrl,
+      status: "APPROVED", reviewedBy: adminId, reviewedAt: now, createdAt: now, updatedAt: now
+    });
+    batch.set(storeRef, {
+      storeId: adminId, sellerId: adminId, name: storeName,
+      slug: storeName.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+      description: str(s.storeDescription, 1000), location, logoUrl,
+      fulfilmentMethods: ["DELIVERY", "PICKUP"], pickupAddress: location, suspended: false,
+      ...(existing.exists ? {} : { subscriptionStatus: "NONE", subscriptionExpiresAt: null, productLimit: 0, createdAt: now }),
+      updatedAt: now
+    }, { merge: true });
+    await batch.commit();
+    await audit(adminId, "seller.selfCreate", "store", adminId, {});
+    return { ok: true };
+  }
+
   if (!applicationId) throw new HttpError(400, "Missing application.");
 
   const appRef = db.doc(`${C.sellerApplications}/${applicationId}`);
