@@ -11,3 +11,8 @@ export const normalizePhone = (raw: string): string => {
   if (p.startsWith("7") || p.startsWith("1")) p = "254" + p;
   return p;
 };
+
+/** Link that opens a pinned point in Google Maps (directions on phones). */
+export function mapsLink(p: { lat: number; lng: number }) {
+  return `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`;
+}
