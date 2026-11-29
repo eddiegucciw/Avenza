@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { collection, doc, getDocs, onSnapshot, orderBy, query, where } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, onSnapshot, orderBy, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { api } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
-import { Store, Subscription, SubscriptionPlan } from "@/types";
+import { PlatformSettings, Store, Subscription, SubscriptionPlan } from "@/types";
 import { kes } from "@/lib/utils";
 import { EmptyState } from "@/components/EmptyState";
 import { C } from "@/lib/collections";
@@ -17,6 +17,15 @@ export default function SellerSubscription() {
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const [pochiPlan, setPochiPlan] = useState<string | null>(null);
+  const [pochiCode, setPochiCode] = useState("");
+  const { data: settings } = useQuery({
+    queryKey: ["platformSettings"],
+    queryFn: async () => ((await getDoc(doc(db, C.platformSettings, "main"))).data() ?? {}) as PlatformSettings
+  });
+  const stkEnabled = settings?.stkEnabled !== false;
+  const pochiNumber = settings?.pochiNumber ?? "";
 
   const plans = useQuery({
     queryKey: ["plans-enabled"],
@@ -47,6 +56,21 @@ export default function SellerSubscription() {
       setMsg("Check your phone and enter your M-PESA PIN. Your plan activates as soon as payment is confirmed.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not start payment.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function payPochi(planId: string) {
+    const code = pochiCode.trim().toUpperCase();
+    if (!/^[A-Z0-9]{8,12}$/.test(code)) { setError("Enter the M-PESA confirmation code (e.g. SKL4ABC12D)."); return; }
+    setBusy(planId); setError(null); setMsg(null);
+    try {
+      await api("subscriptions/start", { planId, method: "POCHI", code });
+      setMsg("Thanks! AVENZA will check your Pochi payment and activate your plan shortly.");
+      setPochiPlan(null); setPochiCode("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not submit your payment.");
     } finally {
       setBusy(null);
     }
@@ -90,11 +114,11 @@ export default function SellerSubscription() {
         )}
       </div>
 
-      <label className="block text-sm mb-6">
+      {stkEnabled && <label className="block text-sm mb-6">
         <span className="block text-stone mb-1">M-PESA number to pay from</span>
         <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0712 345 678"
           className="w-full md:w-80 border border-obsidian/15 bg-white px-4 py-3 outline-none focus:border-champagne" />
-      </label>
+      </label>}
 
       {msg && <p className="text-sm text-green-400 mb-4">{msg}</p>}
       {error && <p className="text-sm text-red-400 mb-4">{error}</p>}
@@ -108,10 +132,29 @@ export default function SellerSubscription() {
               <p className="font-display text-2xl">{p.name}</p>
               <p className="text-lg mt-1">{kes(p.priceKes)} <span className="text-sm text-stone">/ {p.billingPeriodDays} days</span></p>
               <p className="text-sm text-stone mt-2">Up to {p.productLimit || "unlimited"} published products</p>
-              <button onClick={() => subscribe(p.id)} disabled={!!busy || !phone}
-                className="mt-5 w-full bg-gold text-ink font-semibold rounded-full py-2.5 text-sm hover:bg-gold-light transition-colors disabled:opacity-50">
-                {busy === p.id ? "Sending prompt…" : active ? "Renew / extend" : "Pay with M-PESA"}
-              </button>
+              {stkEnabled && (
+                <button onClick={() => subscribe(p.id)} disabled={!!busy || !phone}
+                  className="mt-5 w-full bg-gold text-ink font-semibold rounded-full py-2.5 text-sm hover:bg-gold-light transition-colors disabled:opacity-50">
+                  {busy === p.id ? "Sending prompt…" : active ? "Renew / extend" : "Pay with M-PESA"}
+                </button>
+              )}
+              {pochiNumber && pochiPlan !== p.id && (
+                <button onClick={() => { setPochiPlan(p.id); setPochiCode(""); }} disabled={!!busy}
+                  className={`${stkEnabled ? "mt-2 btn-ghost" : "mt-5 btn-gold"} w-full disabled:opacity-50`}>
+                  Pay with Pochi la Biashara
+                </button>
+              )}
+              {pochiPlan === p.id && (
+                <div className="mt-4 rounded-xl bg-ivory p-3 text-sm space-y-2">
+                  <p>Send <b>{kes(p.priceKes)}</b> to Pochi la Biashara <b>{pochiNumber}</b>{settings?.pochiName ? ` (${settings.pochiName})` : ""}, then enter the M-PESA code:</p>
+                  <input value={pochiCode} onChange={(e) => setPochiCode(e.target.value.toUpperCase())} maxLength={12}
+                    placeholder="e.g. SKL4ABC12D" className="w-full border border-obsidian/15 bg-white px-3 py-2 outline-none focus:border-champagne" />
+                  <div className="flex gap-2">
+                    <button onClick={() => payPochi(p.id)} disabled={!!busy} className="btn-gold flex-1 disabled:opacity-50">{busy === p.id ? "Sending…" : "Submit code"}</button>
+                    <button onClick={() => setPochiPlan(null)} className="btn-ghost">Cancel</button>
+                  </div>
+                </div>
+              )}
             </div>
           ))}
         </div>

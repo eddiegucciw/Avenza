@@ -8,11 +8,20 @@ export default handler(async (req) => {
   const { uid } = await requireRole(req, "seller");
   const body = readBody(req);
   const planId = str(body.planId, 100);
+  const pochi = body.method === "POCHI";
+  const pochiCode = str(body.code, 20).toUpperCase().replace(/\s/g, "");
   const phone = normalizeKePhone(str(body.phone, 20));
   if (!planId) throw new HttpError(400, "Choose a plan.");
-  if (!phone) throw new HttpError(400, "Enter a valid Kenyan M-PESA number, e.g. 0712 345 678.");
+  if (pochi && !/^[A-Z0-9]{8,12}$/.test(pochiCode)) throw new HttpError(400, "Enter the M-PESA confirmation code from your Pochi payment.");
+  if (!pochi && !phone) throw new HttpError(400, "Enter a valid Kenyan M-PESA number, e.g. 0712 345 678.");
 
-  const [storeSnap, planSnap] = await Promise.all([db.doc(`${C.stores}/${uid}`).get(), db.doc(`${C.subscriptionPlans}/${planId}`).get()]);
+  const [storeSnap, planSnap, settingsSnap] = await Promise.all([
+    db.doc(`${C.stores}/${uid}`).get(), db.doc(`${C.subscriptionPlans}/${planId}`).get(), db.doc(`${C.platformSettings}/main`).get()
+  ]);
+  if (pochi && !settingsSnap.get("pochiNumber")) throw new HttpError(400, "Pochi la Biashara payments are not set up yet.");
+  if (!pochi && settingsSnap.get("stkEnabled") === false) {
+    throw new HttpError(400, "M-PESA prompt payments are currently unavailable. Please pay with Pochi la Biashara.");
+  }
   if (!storeSnap.exists) throw new HttpError(403, "Your store has not been created yet.");
   if (storeSnap.get("suspended") === true) throw new HttpError(403, "Your store is suspended.");
   if (!planSnap.exists || planSnap.get("enabled") !== true) throw new HttpError(404, "This plan is not available.");
@@ -31,13 +40,16 @@ export default handler(async (req) => {
     status: "PENDING", paymentId: payRef.id, startsAt: null, expiresAt: null, createdAt: now, updatedAt: now
   });
   batch.set(payRef, {
-    type: "SUBSCRIPTION", sellerId: uid, subscriptionId: subRef.id, planId, amountKes, phone,
-    status: "INITIATED", createdAt: now, updatedAt: now
+    type: "SUBSCRIPTION", sellerId: uid, subscriptionId: subRef.id, planId, amountKes, phone: phone ?? "",
+    ...(pochi ? { method: "POCHI", mpesaReceipt: pochiCode, checkoutRequestId: `POCHI-${payRef.id}`, status: "PENDING" } : { status: "INITIATED" }),
+    createdAt: now, updatedAt: now
   });
   await batch.commit();
+  // Pochi: AVENZA checks the code and confirms it in Admin → Pochi payments.
+  if (pochi) return { subscriptionId: subRef.id, pochi: true };
 
   try {
-    const stk = await stkPush({ amount: amountKes, phone, reference: `SUB${subRef.id.slice(0, 8)}`.toUpperCase(), description: "AVENZA plan" });
+    const stk = await stkPush({ amount: amountKes, phone: phone!, reference: `SUB${subRef.id.slice(0, 8)}`.toUpperCase(), description: "AVENZA plan" });
     await payRef.update({ status: "PENDING", ...stk, updatedAt: FieldValue.serverTimestamp() });
     return { subscriptionId: subRef.id };
   } catch (e) {

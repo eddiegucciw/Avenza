@@ -31,6 +31,8 @@ export default handler(async (req) => {
   const status = pay.get("status") as string;
   const checkoutRequestId = pay.get("checkoutRequestId") as string | undefined;
   if (status !== "PENDING" || !checkoutRequestId) return { status };
+  // Pochi la Biashara payments are confirmed by AVENZA by hand, not by M-PESA.
+  if (pay.get("method") === "POCHI") return { status: "PENDING", message: "AVENZA is checking your Pochi payment. It will be confirmed shortly." };
 
   const q = await stkQuery(checkoutRequestId);
   if (!q.final) return { status: "PENDING", message: q.message };

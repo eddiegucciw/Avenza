@@ -83,7 +83,7 @@ export default function SellerOrders() {
                 <div className="text-sm text-right">
                   <p>{label(o.status)}</p>
                   <p className="text-stone">
-                    {o.paymentMethod === "COD" ? "Cash on delivery" : "M-PESA"} · {label(o.paymentStatus)}
+                    {o.paymentMethod === "COD" ? "Cash on delivery" : o.paymentMethod === "POCHI" ? "Pochi la Biashara" : "M-PESA"} · {label(o.paymentStatus)}
                     {o.refundDue ? " · refund due" : ""}
                   </p>
                 </div>
