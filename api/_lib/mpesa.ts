@@ -11,22 +11,25 @@ interface MpesaConfig {
   callbackUrl: string;
 }
 
+// Values pasted on a phone often pick up spaces, quotes or a line break; strip them.
+export const env = (name: string) => process.env[name]?.trim().replace(/^["']|["']$/g, "") || undefined;
+
 function config(): MpesaConfig {
-  const key = process.env.MPESA_CONSUMER_KEY;
-  const secret = process.env.MPESA_CONSUMER_SECRET;
-  const shortcode = process.env.MPESA_SHORTCODE;
-  const passkey = process.env.MPESA_PASSKEY;
-  const appUrl = process.env.APP_URL?.replace(/\/$/, "");
-  const callbackSecret = process.env.MPESA_CALLBACK_SECRET;
+  const key = env("MPESA_CONSUMER_KEY");
+  const secret = env("MPESA_CONSUMER_SECRET");
+  const shortcode = env("MPESA_SHORTCODE");
+  const passkey = env("MPESA_PASSKEY");
+  const appUrl = env("APP_URL")?.replace(/\/$/, "");
+  const callbackSecret = env("MPESA_CALLBACK_SECRET");
 
   if (!key || !secret || !shortcode || !passkey || !appUrl || !callbackSecret) {
     throw new HttpError(503, "M-PESA payments are not configured yet. Please use cash on delivery or try again later.");
   }
   return {
-    base: process.env.MPESA_ENV === "production" ? "https://api.safaricom.co.ke" : "https://sandbox.safaricom.co.ke",
+    base: env("MPESA_ENV")?.toLowerCase() === "production" ? "https://api.safaricom.co.ke" : "https://sandbox.safaricom.co.ke",
     key, secret, shortcode, passkey,
-    partyB: process.env.MPESA_PARTY_B || shortcode,
-    transactionType: process.env.MPESA_TRANSACTION_TYPE || "CustomerPayBillOnline",
+    partyB: env("MPESA_PARTY_B") || shortcode,
+    transactionType: env("MPESA_TRANSACTION_TYPE") || "CustomerPayBillOnline",
     callbackUrl: `${appUrl}/api/payments/mpesa-callback?secret=${encodeURIComponent(callbackSecret)}`
   };
 }
@@ -54,12 +57,22 @@ function timestamp(): string {
 
 async function accessToken(c: MpesaConfig): Promise<string> {
   const auth = Buffer.from(`${c.key}:${c.secret}`).toString("base64");
-  const res = await fetch(`${c.base}/oauth/v1/generate?grant_type=client_credentials`, {
-    headers: { Authorization: `Basic ${auth}` }
-  });
-  const data = (await res.json().catch(() => ({}))) as { access_token?: string };
+  let res: Response;
+  try {
+    res = await fetch(`${c.base}/oauth/v1/generate?grant_type=client_credentials`, {
+      headers: { Authorization: `Basic ${auth}` }
+    });
+  } catch (e) {
+    console.error("Daraja unreachable", e);
+    throw new HttpError(502, "Could not reach M-PESA. Please try again in a moment.");
+  }
+  const data = (await res.json().catch(() => ({}))) as { access_token?: string; errorMessage?: string };
   if (!res.ok || !data.access_token) {
     console.error("Daraja auth failed", res.status, data);
+    if (res.status === 400 || res.status === 401) {
+      const where = c.base.includes("sandbox") ? "sandbox" : "production";
+      throw new HttpError(502, `M-PESA rejected the app keys (${where}). Check MPESA_CONSUMER_KEY and MPESA_CONSUMER_SECRET in Vercel match your Daraja ${where} app, then redeploy.`);
+    }
     throw new HttpError(502, "Could not connect to M-PESA. Please try again.");
   }
   return data.access_token;

@@ -2,6 +2,7 @@
 // Runs automatically after `npx cap sync android` (package.json "capacitor:sync:after").
 import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { logoPieces } from "./logo-crops.mjs";
 
 const RES = "android/app/src/main/res";
 if (!existsSync(RES)) {
@@ -24,8 +25,15 @@ const MARK = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4
 <path fill="url(#g)" d="M185 22 L290 22 L448 300 L345 300 Z"/>
 <path fill="#000" opacity=".18" d="M264 160 L368 160 L448 300 L345 300 Z"/></svg>`);
 
-async function canvas(w, h, logoWidth, background) {
-  const logo = await sharp(MARK, { density: 600 }).resize({ width: Math.round(logoWidth) }).png().toBuffer();
+// Your uploaded logo (public/logo.png) is used when present; otherwise the built-in "A" mark.
+const pieces = await logoPieces(sharp);
+const markSrc = pieces?.mark ?? null, fullSrc = pieces?.brand ?? null;
+
+async function canvas(w, h, logoWidth, background, full = false) {
+  const src = (full && fullSrc) || markSrc;
+  const logo = src
+    ? await sharp(src).resize({ width: Math.round(logoWidth), height: Math.round(logoWidth), fit: "inside" }).png().toBuffer()
+    : await sharp(MARK, { density: 600 }).resize({ width: Math.round(logoWidth) }).png().toBuffer();
   const meta = await sharp(logo).metadata();
   return sharp({ create: { width: w, height: h, channels: 4, background } })
     .composite([{ input: logo, left: Math.round((w - meta.width) / 2), top: Math.round((h - meta.height) / 2) }])
@@ -58,7 +66,7 @@ for (const dir of readdirSync(RES).filter((n) => n.startsWith("drawable"))) {
   const file = join(RES, dir, "splash.png");
   if (!existsSync(file)) continue;
   const { width = 480, height = 800 } = await sharp(file).metadata();
-  const buf = await (await canvas(width, height, Math.min(width, height) * 0.32, BG)).toBuffer();
+  const buf = await (await canvas(width, height, Math.min(width, height) * (fullSrc ? 0.7 : 0.32), BG, true)).toBuffer();
   writeFileSync(file, buf);
 }
 

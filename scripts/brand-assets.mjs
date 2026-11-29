@@ -1,24 +1,45 @@
-// Cuts the AVENZA design image (public/design.png) into the photos the app uses:
-// hero, promo cards, category tiles and sample products. Runs before every build
-// ("prebuild"), so Vercel and the Android build always have them.
+// Prepares AVENZA brand images. Runs before every build ("prebuild"), so Vercel and
+// the Android build always have them.
+// 1. public/logo.png (your logo, transparent background) -> header logo, bag mark and icons.
+// 2. public/design.png (your design image) -> hero, promo, category and sample product photos.
 import { existsSync, mkdirSync } from "node:fs";
+import { LOGO, logoPieces } from "./logo-crops.mjs";
 
 const SRC = "public/design.png";
 const OUT = "public/brand";
+
+let sharp;
+try {
+  sharp = (await import("sharp")).default;
+} catch {
+  console.warn("[avenza] sharp is not installed — skipping brand images.");
+  process.exit(0);
+}
+mkdirSync(OUT, { recursive: true });
+
+const logo = await logoPieces(sharp);
+if (logo) {
+  await sharp(logo.brand).resize({ height: 192 }).png().toFile(`${OUT}/logo.png`);
+  await sharp(logo.mark).resize({ height: 192 }).png().toFile(`${OUT}/logo-mark.png`);
+  // Square icon for the browser tab and home-screen shortcuts.
+  for (const size of [192, 512]) {
+    const inner = await sharp(logo.mark).resize({ width: Math.round(size * 0.8), height: Math.round(size * 0.8), fit: "inside" }).png().toBuffer();
+    await sharp({ create: { width: size, height: size, channels: 4, background: "#0B0B0D" } })
+      .composite([{ input: inner, gravity: "center" }]).png().toFile(`${OUT}/icon-${size}.png`);
+  }
+  console.log(`[avenza] Logo images written to ${OUT}/`);
+} else {
+  console.warn(`[avenza] ${LOGO} not found — using the built-in logo. Upload your logo there.`);
+  for (const size of [192, 512]) {
+    await sharp("public/favicon.svg", { density: 300 }).resize(size, size).png().toFile(`${OUT}/icon-${size}.png`);
+  }
+}
 
 if (!existsSync(SRC)) {
   console.warn(`[avenza] ${SRC} not found — design photos will be missing. Upload your design image there.`);
   process.exit(0);
 }
-let sharp;
-try {
-  sharp = (await import("sharp")).default;
-} catch {
-  console.warn("[avenza] sharp is not installed — skipping design photos.");
-  process.exit(0);
-}
 
-mkdirSync(OUT, { recursive: true });
 const meta = await sharp(SRC).metadata();
 const k = (meta.width ?? 852) / 852; // coordinates below are for the 852 px wide design
 
