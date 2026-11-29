@@ -1,11 +1,5 @@
-name: Build AVENZA APK
 
-# Builds the AVENZA Android app entirely here on GitHub — nothing to set up.
-# Every push to main (or "Run workflow") builds a fresh APK and publishes it
-# under Releases, so you can download and install it straight from your phone.
-#
-# The app opens your live Vercel site, so it shares the same database, logins,
-# M-PESA and admin as the website, and updates whenever Vercel redeploys.
+name: Build AVENZA APK
 
 on:
   push:
@@ -20,21 +14,24 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Your live website. Change this line if your Vercel link changes.
   APP_URL: https://avenza-orpin.vercel.app
 
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - uses: actions/setup-java@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
@@ -42,7 +39,10 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Build web app
+      - name: Check frontend and API TypeScript
+        run: npm run typecheck
+
+      - name: Build web application
         run: npm run build
 
       - name: Create Android project
@@ -50,27 +50,30 @@ jobs:
           rm -rf android
           npx cap add android
 
-      - name: Sync (also generates AVENZA icons & splash)
+      - name: Sync Capacitor
         run: npx cap sync android
 
-      - name: Build APK
+      - name: Build Android APK
         working-directory: android
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon assembleDebug
 
-      - name: Name the APK
+      - name: Prepare APK
         run: cp android/app/build/outputs/apk/debug/app-debug.apk AVENZA.apk
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
         with:
           name: AVENZA-APK
           path: AVENZA.apk
 
-      - name: Publish to Releases
+      - name: Publish APK release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
           name: AVENZA build ${{ github.run_number }}
-          body: Install AVENZA.apk on your phone (allow "Install unknown apps" if asked). Opens ${{ env.APP_URL }}.
+          body: |
+            AVENZA Android build.
+            Website: ${{ env.APP_URL }}
           files: AVENZA.apk
