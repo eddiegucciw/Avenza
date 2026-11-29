@@ -282,6 +282,59 @@ service cloud.firestore {
       allow write: if avzIsAdmin();
     }
 
+    // Buyer <-> seller chat, one thread per buyer per store (doc id = sellerId_buyerId).
+    match /avenza_chats/{chatId} {
+      function avzInChat(d) { return avzSignedIn() && avzUid() in d.participants; }
+      // `resource == null` lets a buyer check whether the chat already exists.
+      allow get: if avzSignedIn() && (resource == null || avzInChat(resource.data) || avzIsAdmin());
+      allow list: if avzInChat(resource.data);
+      allow create: if avzSignedIn()
+        && request.resource.data.buyerId == avzUid()
+        && request.resource.data.sellerId != avzUid()
+        && chatId == request.resource.data.sellerId + '_' + avzUid()
+        && request.resource.data.participants == [avzUid(), request.resource.data.sellerId]
+        && exists(/databases/$(database)/documents/avenza_stores/$(request.resource.data.sellerId))
+        && request.resource.data.keys().hasOnly(['participants', 'buyerId', 'sellerId', 'buyerName', 'storeName',
+             'productId', 'productName', 'productThumb', 'lastMessage', 'lastSenderId', 'lastAt', 'unreadFor', 'createdAt'])
+        && (!('productThumb' in request.resource.data) || request.resource.data.productThumb.size() < 120000);
+      allow update: if avzInChat(resource.data)
+        && avzChanged().hasOnly(['productId', 'productName', 'productThumb', 'lastMessage', 'lastSenderId', 'lastAt', 'unreadFor'])
+        && (!('lastSenderId' in avzChanged()) || request.resource.data.lastSenderId == avzUid())
+        && (!('lastMessage' in avzChanged()) || request.resource.data.lastMessage.size() <= 200)
+        && (!('productThumb' in avzChanged()) || request.resource.data.productThumb.size() < 120000);
+      allow delete: if false;
+
+      match /messages/{msgId} {
+        function avzChat() { return get(/databases/$(database)/documents/avenza_chats/$(chatId)).data; }
+        allow read: if avzSignedIn() && (avzUid() in avzChat().participants || avzIsAdmin());
+        allow create: if avzSignedIn() && avzUid() in avzChat().participants
+          && request.resource.data.keys().hasOnly(['senderId', 'text', 'createdAt'])
+          && request.resource.data.senderId == avzUid()
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 2000
+          && request.resource.data.createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+
+    // Store ratings: one per customer per store (doc id = storeId_userId), only after a delivered order from that store.
+    match /avenza_storeRatings/{ratingId} {
+      function avzRatingOk() {
+        let d = request.resource.data;
+        let so = get(/databases/$(database)/documents/avenza_sellerOrders/$(d.sellerOrderId)).data;
+        return avzSignedIn()
+          && ratingId == d.storeId + '_' + avzUid()
+          && d.userId == avzUid()
+          && d.stars is int && d.stars >= 1 && d.stars <= 5
+          && (!('comment' in d) || (d.comment is string && d.comment.size() <= 500))
+          && d.keys().hasOnly(['storeId', 'userId', 'userName', 'stars', 'comment', 'sellerOrderId', 'createdAt', 'updatedAt'])
+          && so.customerId == avzUid() && so.sellerId == d.storeId && so.status == 'DELIVERED';
+      }
+      allow read: if true;
+      allow create, update: if avzRatingOk();
+      allow delete: if avzIsAdmin() || (avzSignedIn() && resource.data.userId == avzUid());
+    }
+
     match /avenza_auditLogs/{id} {
       allow read: if avzIsAdmin();
       allow write: if false;
