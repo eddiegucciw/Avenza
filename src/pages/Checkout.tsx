@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -15,6 +14,9 @@ import { LocationPicker, LatLng } from "@/components/LocationPicker";
 const field =
   "w-full border border-obsidian/15 bg-white px-4 py-3 outline-none focus:border-champagne";
 
+type PaymentMethod = "MPESA" | "COD";
+type FulfilmentMethod = "DELIVERY" | "PICKUP";
+
 export default function Checkout() {
   const { items, subtotal, clear } = useCartStore();
   const { profile } = useAuth();
@@ -27,23 +29,37 @@ export default function Checkout() {
     county: "",
     town: "",
     deliveryInstructions: "",
-    fulfilment: "DELIVERY" as "DELIVERY" | "PICKUP",
-    paymentMethod: "MPESA" as "MPESA" | "COD"
+    fulfilment: "DELIVERY" as FulfilmentMethod,
+    paymentMethod: "MPESA" as PaymentMethod
   });
 
   const [pinned, setPinned] = useState<LatLng | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const { data: settings, isLoading: settingsLoading } = useQuery({
+  const {
+    data: settings,
+    isLoading: settingsLoading,
+    isError: settingsError
+  } = useQuery({
     queryKey: ["platformSettings"],
-    queryFn: async () =>
-      ((await getDoc(doc(db, C.platformSettings, "main"))).data() ??
-        {}) as PlatformSettings
+    queryFn: async () => {
+      const snapshot = await getDoc(
+        doc(db, C.platformSettings, "main")
+      );
+
+      if (!snapshot.exists()) {
+        throw new Error("Platform payment settings could not be found.");
+      }
+
+      return snapshot.data() as PlatformSettings;
+    },
+    staleTime: 60_000,
+    retry: 1
   });
 
   const sellerCount = useMemo(
-    () => new Set(items.map((i) => i.sellerId)).size,
+    () => new Set(items.map((item) => item.sellerId)).size,
     [items]
   );
 
@@ -55,21 +71,29 @@ export default function Checkout() {
   const codEnabled = settings?.codEnabled !== false;
   const stkEnabled = settings?.stkEnabled !== false;
 
+  const paymentUnavailable =
+    !settingsLoading &&
+    (!settings || (!stkEnabled && !codEnabled));
+
   useEffect(() => {
     if (!settings) return;
 
-    const available = (method: string) =>
-      (method === "MPESA" && stkEnabled) ||
-      (method === "COD" && codEnabled);
+    const selectedMethodAvailable =
+      (form.paymentMethod === "MPESA" && stkEnabled) ||
+      (form.paymentMethod === "COD" && codEnabled);
 
-    if (!available(form.paymentMethod)) {
-      const next = stkEnabled ? "MPESA" : "COD";
+    if (!selectedMethodAvailable) {
       setForm((current) => ({
         ...current,
-        paymentMethod: next
+        paymentMethod: stkEnabled ? "MPESA" : "COD"
       }));
     }
-  }, [settings, stkEnabled, codEnabled, form.paymentMethod]);
+  }, [
+    settings,
+    stkEnabled,
+    codEnabled,
+    form.paymentMethod
+  ]);
 
   if (items.length === 0) {
     return (
@@ -85,83 +109,124 @@ export default function Checkout() {
     );
   }
 
-  async function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
 
-    if (settingsLoading || !settings) {
+    if (busy) return;
+
+    if (settingsLoading) {
       setError("Payment settings are still loading. Please try again.");
       return;
     }
 
-    if (
-      form.paymentMethod === "MPESA" &&
-      !stkEnabled
-    ) {
+    if (settingsError || !settings) {
+      setError(
+        "Unable to load checkout settings. Please refresh and try again."
+      );
+      return;
+    }
+
+    if (paymentUnavailable) {
+      setError("No payment method is currently available.");
+      return;
+    }
+
+    if (form.paymentMethod === "MPESA" && !stkEnabled) {
       setError("M-PESA payments are currently unavailable.");
       return;
     }
 
-    if (
-      form.paymentMethod === "COD" &&
-      !codEnabled
-    ) {
+    if (form.paymentMethod === "COD" && !codEnabled) {
       setError("Cash on delivery is currently unavailable.");
       return;
     }
 
-    if (!/^254[71]\d{8}$/.test(normalizePhone(form.phone))) {
+    const normalizedPhone = normalizePhone(form.phone);
+
+    if (!/^254[71]\d{8}$/.test(normalizedPhone)) {
       setError(
-        "Enter a valid Kenyan phone number, e.g. 0712 345 678."
+        "Enter a valid Kenyan phone number, for example 0712 345 678."
       );
       return;
     }
 
-    if (form.fulfilment === "DELIVERY" && !pinned) {
-      setError(
-        "Pin your delivery location on the map so the rider can find you."
-      );
+    if (!form.customerName.trim()) {
+      setError("Enter your full name.");
+      return;
+    }
+
+    if (form.fulfilment === "DELIVERY") {
+      if (!pinned) {
+        setError(
+          "Pin your delivery location on the map so the rider can find you."
+        );
+        return;
+      }
+
+      if (
+        !form.deliveryAddress.trim() ||
+        !form.town.trim() ||
+        !form.county.trim()
+      ) {
+        setError("Complete your delivery address, town and county.");
+        return;
+      }
+    }
+
+    if (items.length === 0) {
+      setError("Your cart is empty.");
       return;
     }
 
     setBusy(true);
 
     try {
-      const res = await api<{ orderId: string; mpesa?: boolean }>(
-        "orders/create",
-        {
-          items: items.map((i) => ({
-            productId: i.productId,
-            variantId: i.variantId,
-            qty: i.qty
-          })),
+      const res = await api<{
+        orderId: string;
+        mpesa?: boolean;
+        checkoutRequestId?: string;
+      }>("orders/create", {
+        items: items.map((item) => ({
+          productId: item.productId,
+          variantId: item.variantId,
+          qty: item.qty
+        })),
 
-          customer: {
-            name: form.customerName,
-            phone: form.phone,
-            address: form.deliveryAddress,
-            county: form.county,
-            town: form.town,
-            instructions: form.deliveryInstructions
-          },
+        customer: {
+          name: form.customerName.trim(),
+          phone: normalizedPhone,
+          address: form.deliveryAddress.trim(),
+          county: form.county.trim(),
+          town: form.town.trim(),
+          instructions: form.deliveryInstructions.trim()
+        },
 
-          location:
-            form.fulfilment === "DELIVERY" ? pinned : null,
+        location:
+          form.fulfilment === "DELIVERY" ? pinned : null,
 
-          fulfilment: form.fulfilment,
-          paymentMethod: form.paymentMethod
-        }
-      );
+        fulfilment: form.fulfilment,
+        paymentMethod: form.paymentMethod
+      });
+
+      if (!res?.orderId) {
+        throw new Error(
+          "The server did not return an order reference. Please contact support before trying again."
+        );
+      }
 
       clear();
 
       nav(`/account/orders/${res.orderId}`, {
-        state: { justPlaced: true }
+        state: {
+          justPlaced: true,
+          paymentMethod: form.paymentMethod
+        }
       });
-    } catch (e) {
+    } catch (err) {
       setError(
-        e instanceof Error
-          ? e.message
+        err instanceof Error
+          ? err.message
           : "Checkout failed. Please try again."
       );
     } finally {
@@ -170,15 +235,15 @@ export default function Checkout() {
   }
 
   const set = (
-    k: keyof typeof form
+    key: keyof typeof form
   ) => (
     e: React.ChangeEvent<
       HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
     >
   ) => {
-    setForm((f) => ({
-      ...f,
-      [k]: e.target.value
+    setForm((current) => ({
+      ...current,
+      [key]: e.target.value
     }));
   };
 
@@ -191,6 +256,8 @@ export default function Checkout() {
       <form onSubmit={submit} className="space-y-4">
         <input
           required
+          type="text"
+          autoComplete="name"
           placeholder="Full name"
           value={form.customerName}
           onChange={set("customerName")}
@@ -199,6 +266,8 @@ export default function Checkout() {
 
         <input
           required
+          type="tel"
+          autoComplete="tel"
           placeholder="Phone (07… / 01…) — used for M-PESA"
           value={form.phone}
           onChange={set("phone")}
@@ -230,7 +299,7 @@ export default function Checkout() {
               value={form.paymentMethod}
               onChange={set("paymentMethod")}
               className={field}
-              disabled={settingsLoading}
+              disabled={settingsLoading || paymentUnavailable}
             >
               {stkEnabled && (
                 <option value="MPESA">
@@ -256,6 +325,7 @@ export default function Checkout() {
 
             <input
               required
+              type="text"
               placeholder="Address / building / landmark"
               value={form.deliveryAddress}
               onChange={set("deliveryAddress")}
@@ -265,6 +335,7 @@ export default function Checkout() {
             <div className="grid grid-cols-2 gap-3">
               <input
                 required
+                type="text"
                 placeholder="Town"
                 value={form.town}
                 onChange={set("town")}
@@ -273,6 +344,7 @@ export default function Checkout() {
 
               <input
                 required
+                type="text"
                 placeholder="County"
                 value={form.county}
                 onChange={set("county")}
@@ -290,7 +362,7 @@ export default function Checkout() {
           </>
         )}
 
-        <div className="border border-obsidian/10 p-4 bg-white text-sm space-y-1">
+        <div className="border border-obsidian/10 p-4 bg-white text-sm space-y-2">
           <div className="flex justify-between">
             <span className="text-stone">Subtotal</span>
             <span>{kes(subtotal())}</span>
@@ -301,58 +373,8 @@ export default function Checkout() {
               {form.fulfilment === "DELIVERY"
                 ? "Delivery fee"
                 : "Pickup (free)"}
+
               {form.fulfilment === "DELIVERY" &&
               sellerCount > 1
                 ? ` (${sellerCount} sellers)`
-                : ""}
-            </span>
-
-            <span>{kes(deliveryEstimate)}</span>
-          </div>
-
-          <div className="flex justify-between font-medium pt-2 border-t border-obsidian/10">
-            <span>Estimated total</span>
-            <span>{kes(subtotal() + deliveryEstimate)}</span>
-          </div>
-
-          <p className="text-xs text-stone pt-1">
-            {form.fulfilment === "DELIVERY"
-              ? "The delivery fee is paid together with your order. "
-              : ""}
-            Final prices and stock are confirmed by our server
-            when you place the order.
-          </p>
-        </div>
-
-        {form.paymentMethod === "MPESA" && (
-          <p className="text-sm text-stone">
-            You'll receive an M-PESA payment prompt on your
-            phone. Enter your M-PESA PIN to authorize payment.
-            Your order will be confirmed after payment verification.
-          </p>
-        )}
-
-        {form.paymentMethod === "COD" && (
-          <p className="text-sm text-stone">
-            Pay the seller or delivery agent when your order
-            arrives.
-          </p>
-        )}
-
-        {error && (
-          <p className="text-sm text-red-400">{error}</p>
-        )}
-
-        <button
-          type="submit"
-          disabled={
-            busy ||
-            settingsLoading ||
-            (!stkEnabled && !codEnabled)
-          }
-          className="w-full bg-gold text-ink font-semibold rounded-full py-3 text-sm tracking-wide hover:bg-gold-light transition-colors disabled:opacity-60"
-        >
-          {busy
-            ? "Placing order…"
-            : form.paymentMethod === "MPESA"
-              ? "Place order & pay 
+      
