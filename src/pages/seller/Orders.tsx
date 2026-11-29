@@ -7,6 +7,7 @@ import { SellerOrder } from "@/types";
 import { kes } from "@/lib/utils";
 import { EmptyState } from "@/components/EmptyState";
 import { C } from "@/lib/collections";
+import { mapsLink } from "@/lib/utils";
 
 const label = (s: string) => s.replaceAll("_", " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
 
@@ -101,6 +102,11 @@ export default function SellerOrders() {
                       : `Customer will pick up${o.pickupAddress ? ` at ${o.pickupAddress}` : ""}`}
                   </p>
                   {o.deliveryInstructions && <p className="text-stone">Note: {o.deliveryInstructions}</p>}
+                  {o.fulfilment === "DELIVERY" && o.deliveryLocation && (
+                    <a href={mapsLink(o.deliveryLocation)} target="_blank" rel="noreferrer" className="inline-block mt-1 text-gold underline">
+                      Open delivery pin in Maps
+                    </a>
+                  )}
                 </div>
               )}
 

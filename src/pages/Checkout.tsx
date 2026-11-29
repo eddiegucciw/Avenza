@@ -9,6 +9,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { kes, normalizePhone } from "@/lib/utils";
 import { PlatformSettings } from "@/types";
 import { C } from "@/lib/collections";
+import { LocationPicker, LatLng } from "@/components/LocationPicker";
 
 const field = "w-full border border-obsidian/15 bg-white px-4 py-3 outline-none focus:border-champagne";
 
@@ -26,6 +27,7 @@ export default function Checkout() {
     fulfilment: "DELIVERY" as "DELIVERY" | "PICKUP",
     paymentMethod: "MPESA" as "MPESA" | "COD"
   });
+  const [pinned, setPinned] = useState<LatLng | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,6 +55,10 @@ export default function Checkout() {
       setError("Enter a valid Kenyan phone number, e.g. 0712 345 678.");
       return;
     }
+    if (form.fulfilment === "DELIVERY" && !pinned) {
+      setError("Pin your delivery location on the map so the rider can find you.");
+      return;
+    }
     setBusy(true);
     try {
       const res = await api<{ orderId: string; mpesa?: boolean }>("orders/create", {
@@ -65,6 +71,7 @@ export default function Checkout() {
           town: form.town,
           instructions: form.deliveryInstructions
         },
+        location: form.fulfilment === "DELIVERY" ? pinned : null,
         fulfilment: form.fulfilment,
         paymentMethod: form.paymentMethod
       });
@@ -106,7 +113,8 @@ export default function Checkout() {
 
         {form.fulfilment === "DELIVERY" && (
           <>
-            <input required placeholder="Delivery address" value={form.deliveryAddress} onChange={set("deliveryAddress")} className={field} />
+            <LocationPicker value={pinned} onChange={setPinned} />
+            <input required placeholder="Address / building / landmark" value={form.deliveryAddress} onChange={set("deliveryAddress")} className={field} />
             <div className="grid grid-cols-2 gap-3">
               <input required placeholder="Town" value={form.town} onChange={set("town")} className={field} />
               <input required placeholder="County" value={form.county} onChange={set("county")} className={field} />
@@ -119,13 +127,18 @@ export default function Checkout() {
         <div className="border border-obsidian/10 p-4 bg-white text-sm space-y-1">
           <div className="flex justify-between"><span className="text-stone">Subtotal</span><span>{kes(subtotal())}</span></div>
           <div className="flex justify-between">
-            <span className="text-stone">Delivery{sellerCount > 1 ? ` (${sellerCount} sellers)` : ""}</span>
+            <span className="text-stone">
+              {form.fulfilment === "DELIVERY" ? "Delivery fee" : "Pickup (free)"}{form.fulfilment === "DELIVERY" && sellerCount > 1 ? ` (${sellerCount} sellers)` : ""}
+            </span>
             <span>{kes(deliveryEstimate)}</span>
           </div>
           <div className="flex justify-between font-medium pt-2 border-t border-obsidian/10">
             <span>Estimated total</span><span>{kes(subtotal() + deliveryEstimate)}</span>
           </div>
-          <p className="text-xs text-stone pt-1">Final prices and stock are confirmed by our server when you place the order.</p>
+          <p className="text-xs text-stone pt-1">
+            {form.fulfilment === "DELIVERY" ? "The delivery fee is paid together with your order. " : ""}
+            Final prices and stock are confirmed by our server when you place the order.
+          </p>
         </div>
 
         {form.paymentMethod === "MPESA" && (

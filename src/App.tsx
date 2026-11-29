@@ -32,6 +32,9 @@ import Categories from "./pages/Categories";
 import Wishlist from "./pages/Wishlist";
 import More from "./pages/More";
 import Notifications from "./pages/Notifications";
+import StorePage from "./pages/StorePage";
+import Chats from "./pages/Chats";
+import ChatThread from "./pages/ChatThread";
 
 function RequireAuth({ children }: { children: JSX.Element }) {
   const { user, loading } = useAuth();
@@ -62,11 +65,14 @@ export default function App() {
             <Route path="/shop/:category" element={<Shop />} />
             <Route path="/search" element={<Shop />} />
             <Route path="/product/:productId" element={<ProductDetail />} />
+            <Route path="/store/:storeId" element={<StorePage />} />
             <Route path="/cart" element={<Cart />} />
             <Route path="/categories" element={<Categories />} />
             <Route path="/wishlist" element={<Wishlist />} />
             <Route path="/more" element={<More />} />
             <Route path="/notifications" element={<RequireAuth><Notifications /></RequireAuth>} />
+            <Route path="/chats" element={<RequireAuth><Chats /></RequireAuth>} />
+            <Route path="/chats/:chatId" element={<RequireAuth><ChatThread /></RequireAuth>} />
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
             <Route path="/seller-registration" element={<SellerRegistration />} />

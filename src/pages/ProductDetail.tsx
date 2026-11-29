@@ -1,12 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { doc, getDoc } from "firebase/firestore";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, Link } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { db } from "@/lib/firebase";
 import { Product, ProductImages, ProductVariant } from "@/types";
 import { useCartStore } from "@/features/cart/cart-store";
 import { kes } from "@/lib/utils";
-import { Heart } from "lucide-react";
+import { ChevronRight, Heart, MessageCircle, Store as StoreIcon } from "lucide-react";
+import { useAuth } from "@/hooks/useAuth";
+import { openChat } from "@/features/chat/chat-service";
+import { useStore, useStoreRatings } from "@/hooks/useStore";
+import { Stars } from "@/components/Stars";
 import { useWishlist } from "@/hooks/useWishlist";
 import { C } from "@/lib/collections";
 
@@ -38,6 +42,12 @@ export default function ProductDetail() {
     }
   });
 
+  const { user, profile } = useAuth();
+  const [chatBusy, setChatBusy] = useState(false);
+  const [chatError, setChatError] = useState<string | null>(null);
+  const store = useStore(product?.sellerId);
+  const ratings = useStoreRatings(product?.sellerId);
+
   useEffect(() => {
     if (product && product.variants.length > 0) setVariant(product.variants.find(v => v.stock > 0) ?? product.variants[0]);
   }, [product]);
@@ -48,6 +58,23 @@ export default function ProductDetail() {
   const price = product.discountedPriceKes ?? product.priceKes;
   const images = gallery?.length ? gallery : product.coverImage ? [product.coverImage] : [];
   const inStock = (variant?.stock ?? 0) > 0;
+
+  async function chatWithSeller() {
+    if (!user) { nav("/login"); return; }
+    setChatBusy(true); setChatError(null);
+    try {
+      const id = await openChat({
+        buyerId: user.uid, buyerName: profile?.fullName ?? user.displayName ?? "Customer",
+        sellerId: product!.sellerId, storeName: store.data?.name ?? "Store",
+        product: { id: product!.id, name: product!.name, thumb: product!.thumbnail }
+      });
+      nav(`/chats/${id}`);
+    } catch (e) {
+      setChatError(e instanceof Error ? e.message : "Couldn't open the chat.");
+    } finally {
+      setChatBusy(false);
+    }
+  }
 
   function addToCart() {
     if (!variant || !inStock) return;
@@ -123,6 +150,31 @@ export default function ProductDetail() {
           className="w-full bg-gold text-ink font-semibold rounded-full py-3.5 shadow-gold text-sm tracking-wide hover:bg-gold-light transition-colors disabled:opacity-50">
           {inStock ? "Add to cart" : "Out of stock"}
         </button>
+
+        {user?.uid !== product.sellerId && store.data && (
+          <button onClick={chatWithSeller} disabled={chatBusy} className="btn-ghost w-full mt-3 disabled:opacity-60">
+            <MessageCircle className="w-4 h-4" /> {chatBusy ? "Opening chat…" : "Chat with seller"}
+          </button>
+        )}
+        {chatError && <p className="text-sm text-red-400 mt-2">{chatError}</p>}
+
+        {store.data && (
+          <Link to={`/store/${product.sellerId}`}
+            className="mt-6 flex items-center gap-3 rounded-2xl border border-obsidian/10 bg-white p-4 hover:border-gold">
+            <div className="w-12 h-12 shrink-0 rounded-xl overflow-hidden bg-surface-2 grid place-items-center">
+              {store.data.logoUrl ? <img src={store.data.logoUrl} alt="" className="w-full h-full object-cover" /> : <StoreIcon className="w-6 h-6 text-gold" />}
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="font-medium truncate">{store.data.name}</p>
+              <p className="flex items-center gap-2 text-xs text-stone">
+                <Stars value={ratings.data?.average ?? 0} size="w-3.5 h-3.5" />
+                {ratings.data?.count ? `${ratings.data.average.toFixed(1)} (${ratings.data.count})` : "No ratings yet"}
+                {store.data.location ? ` · ${store.data.location}` : ""}
+              </p>
+            </div>
+            <span className="flex items-center text-sm text-gold shrink-0">View store <ChevronRight className="w-4 h-4" /></span>
+          </Link>
+        )}
 
         <div className="mt-10 text-sm text-stone leading-relaxed">
           <p className="text-obsidian font-medium mb-2">Description</p>

@@ -1,14 +1,17 @@
 import { Link, useNavigate } from "react-router-dom";
-import { Bell, ChevronRight, LayoutDashboard, LogIn, LogOut, Package, ShieldCheck, ShoppingCart, Store } from "lucide-react";
+import { Bell, ChevronRight, LayoutDashboard, LogIn, LogOut, MessageCircle, Package, ShieldCheck, ShoppingCart, Store } from "lucide-react";
+import { useChats } from "@/hooks/useChats";
 import { useAuth } from "@/hooks/useAuth";
 import { logout } from "@/features/auth/auth-service";
 
 export default function More() {
   const { user, profile } = useAuth();
   const nav = useNavigate();
+  const { unread } = useChats();
   const items = [
     { to: "/cart", label: "Cart", icon: ShoppingCart, show: true },
     { to: "/account/orders", label: "My orders", icon: Package, show: !!user },
+    { to: "/chats", label: unread ? `Messages (${unread} new)` : "Messages", icon: MessageCircle, show: !!user },
     { to: "/notifications", label: "Notifications", icon: Bell, show: !!user },
     { to: "/seller-registration", label: "Sell on AVENZA", icon: Store, show: profile?.role !== "seller" },
     { to: "/seller", label: "Seller dashboard", icon: LayoutDashboard, show: profile?.role === "seller" || profile?.role === "admin" },

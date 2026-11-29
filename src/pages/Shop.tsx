@@ -143,7 +143,13 @@ export default function Shop() {
         </div>
       )}
 
-      {error && <p className="text-sm text-red-400 mb-4">{error}</p>}
+      {error && (
+        <p className="text-sm text-red-400 mb-4 break-all">
+          {/* Firestore's "needs an index" message includes a link that creates it in one tap. */}
+          {error.split(/(https:\/\/\S+)/).map((part, i) =>
+            part.startsWith("https://") ? <a key={i} href={part} target="_blank" rel="noreferrer" className="underline">Tap here to create the missing index</a> : part)}
+        </p>
+      )}
 
       {loading && products.length === 0 ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-5">
