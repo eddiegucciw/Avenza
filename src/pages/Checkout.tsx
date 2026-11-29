@@ -1,3 +1,4 @@
+
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -381,4 +382,98 @@ export default function Checkout() {
                 placeholder="County"
                 value={form.county}
                 onChange={set("county")}
-                class
+                className={field}
+              />
+            </div>
+
+            <textarea
+              placeholder="Delivery instructions (optional)"
+              value={form.deliveryInstructions}
+              onChange={set("deliveryInstructions")}
+              rows={2}
+              className={field}
+            />
+          </>
+        )}
+
+        <div className="border border-obsidian/10 p-4 bg-white text-sm space-y-3">
+          <div className="flex justify-between">
+            <span className="text-stone">Subtotal</span>
+            <span>{kes(orderSubtotal)}</span>
+          </div>
+
+          <div className="flex justify-between">
+            <span className="text-stone">
+              {form.fulfilment === "DELIVERY"
+                ? "Delivery fee"
+                : "Pickup (free)"}
+
+              {form.fulfilment === "DELIVERY" && sellerCount > 1
+                ? ` (${sellerCount} sellers)`
+                : ""}
+            </span>
+
+            <span>{kes(deliveryEstimate)}</span>
+          </div>
+
+          <div className="border-t border-obsidian/10 pt-3 flex justify-between font-semibold text-base">
+            <span>Total</span>
+            <span>{kes(orderTotal)}</span>
+          </div>
+        </div>
+
+        {form.paymentMethod === "MPESA" && (
+          <div className="border border-obsidian/10 p-4 text-sm">
+            <p className="font-medium mb-1">
+              Pay securely with M-PESA
+            </p>
+            <p className="text-stone">
+              After placing your order, an M-PESA payment prompt should be sent to the phone number entered above.
+            </p>
+          </div>
+        )}
+
+        {form.paymentMethod === "COD" && (
+          <div className="border border-obsidian/10 p-4 text-sm">
+            <p className="font-medium mb-1">
+              Cash on delivery
+            </p>
+            <p className="text-stone">
+              Pay when your order is delivered, subject to the seller's delivery arrangements.
+            </p>
+          </div>
+        )}
+
+        {error && (
+          <div
+            role="alert"
+            className="border border-red-200 bg-red-50 text-red-700 p-3 text-sm"
+          >
+            {error}
+          </div>
+        )}
+
+        <button
+          type="submit"
+          disabled={
+            busy ||
+            settingsLoading ||
+            settingsError ||
+            paymentUnavailable
+          }
+          className="w-full bg-obsidian text-white py-4 px-6 font-medium hover:bg-champagne hover:text-obsidian disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+        >
+          {busy
+            ? "Placing order…"
+            : form.paymentMethod === "MPESA"
+              ? "Place order & pay with M-PESA"
+              : "Place order"}
+        </button>
+
+        <p className="text-xs text-stone text-center">
+          By placing your order, you confirm that your contact and delivery details are correct.
+        </p>
+      </form>
+    </section>
+  );
+}
