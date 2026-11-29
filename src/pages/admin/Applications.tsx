@@ -3,11 +3,57 @@ import { useQuery } from "@tanstack/react-query";
 import { collection, query, where, getDocs } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { api } from "@/lib/api";
-import { SellerApplication } from "@/types";
+import { SellerApplication, SubscriptionPlan } from "@/types";
 import { EmptyState } from "@/components/EmptyState";
+import { kes } from "@/lib/utils";
 import { C } from "@/lib/collections";
 
 const TABS = ["PENDING", "APPROVED", "REJECTED", "SUSPENDED"] as const;
+
+/** Record a plan as paid outside the app (cash, bank, M-PESA to your own number…). */
+function MarkPaid({ sellerId, plans }: { sellerId: string; plans: (SubscriptionPlan & { id: string })[] }) {
+  const [planId, setPlanId] = useState("");
+  const [periods, setPeriods] = useState("1");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  async function save() {
+    const plan = plans.find((p) => p.id === planId);
+    if (!plan) { setMsg("Choose a plan."); return; }
+    const n = Math.max(1, Number(periods) || 1);
+    const note = prompt(`Mark ${n} × ${plan.name} as paid? Add a note (e.g. "Cash, ref ABC123"):`, "");
+    if (note === null) return;
+    setBusy(true); setMsg(null);
+    try {
+      const r = await api<{ expiresAt: number }>("admin/mark-paid", { sellerId, planId, periods: n, note });
+      setMsg(`Paid — active until ${new Date(r.expiresAt).toLocaleDateString()}.`);
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!plans.length) return <p className="text-xs text-stone">Create a plan in Admin → Plans to mark sellers as paid.</p>;
+  return (
+    <div className="mt-4 rounded-xl border border-obsidian/10 bg-ivory p-3 text-sm">
+      <p className="font-medium mb-2">Mark subscription as paid</p>
+      <div className="flex flex-wrap gap-2">
+        <select value={planId} onChange={(e) => setPlanId(e.target.value)}
+          className="border border-obsidian/15 bg-white px-3 py-2 outline-none focus:border-champagne">
+          <option value="">Choose plan…</option>
+          {plans.map((p) => <option key={p.id} value={p.id}>{p.name} · {kes(p.priceKes)} / {p.billingPeriodDays} days</option>)}
+        </select>
+        <select value={periods} onChange={(e) => setPeriods(e.target.value)}
+          className="border border-obsidian/15 bg-white px-3 py-2 outline-none focus:border-champagne" aria-label="How many periods">
+          {[1, 2, 3, 6, 12].map((n) => <option key={n} value={n}>× {n}</option>)}
+        </select>
+        <button disabled={busy} onClick={save} className="btn-gold disabled:opacity-50">{busy ? "Saving…" : "Mark as paid"}</button>
+      </div>
+      {msg && <p className="mt-2 text-stone">{msg}</p>}
+    </div>
+  );
+}
 
 export default function AdminApplications() {
   const [tab, setTab] = useState<(typeof TABS)[number]>("PENDING");
@@ -19,6 +65,14 @@ export default function AdminApplications() {
     queryFn: async () => {
       const snap = await getDocs(query(collection(db, C.sellerApplications), where("status", "==", tab)));
       return snap.docs.map((d) => ({ id: d.id, ...d.data() })) as (SellerApplication & { id: string })[];
+    }
+  });
+
+  const plans = useQuery({
+    queryKey: ["admin-plans"],
+    queryFn: async () => {
+      const snap = await getDocs(collection(db, C.subscriptionPlans));
+      return snap.docs.map((d) => ({ id: d.id, ...d.data() })) as (SubscriptionPlan & { id: string })[];
     }
   });
 
@@ -68,6 +122,7 @@ export default function AdminApplications() {
                 {a.verificationInfo && <p className="text-stone">Verification: {a.verificationInfo}</p>}
                 <p className="mt-3">{a.storeDescription}</p>
                 {a.rejectionReason && <p className="mt-2 text-red-400">Reason: {a.rejectionReason}</p>}
+                {a.status === "APPROVED" && <MarkPaid sellerId={a.userId} plans={plans.data ?? []} />}
               </div>
               <div className="flex md:flex-col gap-2">
                 {a.status === "PENDING" && (

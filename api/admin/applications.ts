@@ -22,10 +22,12 @@ export default handler(async (req) => {
   if (action === "approve") {
     if (app.status !== "PENDING") throw new HttpError(409, "Only pending applications can be approved.");
     const storeRef = db.doc(`${C.stores}/${sellerId}`);
-    const existing = await storeRef.get();
+    const userRef = db.doc(`${C.users}/${sellerId}`);
+    const [existing, userSnap] = await Promise.all([storeRef.get(), userRef.get()]);
     const batch = db.batch();
     batch.update(appRef, { status: "APPROVED", reviewedBy: adminId, reviewedAt: now, updatedAt: now });
-    batch.set(db.doc(`${C.users}/${sellerId}`), { role: "seller", updatedAt: now }, { merge: true });
+    // Admins keep their admin role (they can already sell); everyone else becomes a seller.
+    if (userSnap.get("role") !== "admin") batch.set(userRef, { role: "seller", updatedAt: now }, { merge: true });
     batch.set(storeRef, {
       storeId: sellerId, sellerId,
       name: app.storeName ?? "", slug: String(app.storeName ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-"),
