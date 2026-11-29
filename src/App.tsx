@@ -26,6 +26,7 @@ import AdminOrders from "./pages/admin/Orders";
 import AdminPlans from "./pages/admin/Plans";
 import AdminUsers from "./pages/admin/Users";
 import AdminSettings from "./pages/admin/Settings";
+import AdminSubscriptions from "./pages/admin/Subscriptions";
 import NotFound from "./pages/NotFound";
 import Categories from "./pages/Categories";
 import Wishlist from "./pages/Wishlist";
@@ -92,6 +93,7 @@ export default function App() {
             <Route path="/admin/orders" element={<RequireRole role="admin"><AdminOrders /></RequireRole>} />
             <Route path="/admin/plans" element={<RequireRole role="admin"><AdminPlans /></RequireRole>} />
             <Route path="/admin/users" element={<RequireRole role="admin"><AdminUsers /></RequireRole>} />
+            <Route path="/admin/subscriptions" element={<RequireRole role="admin"><AdminSubscriptions /></RequireRole>} />
 
             <Route path="*" element={<NotFound />} />
           </Routes>
