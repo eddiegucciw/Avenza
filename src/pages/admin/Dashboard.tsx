@@ -64,6 +64,7 @@ export default function AdminDashboard() {
         {tile("/admin/applications", "Review seller applications")}
         {tile("/admin/products", "Moderate products")}
         {tile("/admin/orders", "View orders")}
+        {tile("/admin/subscriptions", "Seller payments: paid & not paid")}
         {tile("/admin/plans", "Subscription plans & prices")}
         {tile("/admin/users", "Manage users")}
         {tile("/admin/settings", "Delivery fee & payment settings")}
