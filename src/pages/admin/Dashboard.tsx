@@ -84,7 +84,7 @@ export default function AdminDashboard() {
       </div>
 
       <div className="grid md:grid-cols-3 gap-4">
-        {tile("/admin/pochi", "Confirm Pochi la Biashara payments")}
+        {tile("/admin/pochi", "Legacy Pochi payment records")}
         {tile("/admin/applications", "Review seller applications")}
         {tile("/admin/products", "Moderate products")}
         {tile("/admin/orders", "View orders")}
