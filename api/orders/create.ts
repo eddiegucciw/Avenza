@@ -29,6 +29,19 @@ type Variant = {
   stock: number;
 };
 
+type OrderLine = {
+  productId: string;
+  variantId: string;
+  sellerId: string;
+  name: string;
+  image: string;
+  size: string;
+  colour: string;
+  unitPriceKes: number;
+  qty: number;
+  lineTotalKes: number;
+};
+
 function parseItems(raw: unknown): LineItem[] {
   if (!Array.isArray(raw) || raw.length === 0) {
     throw new HttpError(400, "Your cart is empty.");
@@ -40,10 +53,11 @@ function parseItems(raw: unknown): LineItem[] {
 
   const merged = new Map<string, LineItem>();
 
-  for (const r of raw as Array<Record<string, unknown>>) {
-    const productId = str(r?.productId, 100);
-    const variantId = str(r?.variantId, 100);
-    const qty = Number(r?.qty);
+  for (const value of raw) {
+    const item = (value ?? {}) as Record<string, unknown>;
+    const productId = str(item.productId, 100);
+    const variantId = str(item.variantId, 100);
+    const qty = Number(item.qty);
 
     if (
       !productId ||
@@ -59,16 +73,31 @@ function parseItems(raw: unknown): LineItem[] {
     }
 
     const key = `${productId}|${variantId}`;
-    const prev = merged.get(key);
+    const previous = merged.get(key);
+
+    const nextQty = (previous?.qty ?? 0) + qty;
+
+    if (nextQty > 50) {
+      throw new HttpError(
+        400,
+        "The quantity of an item cannot exceed 50."
+      );
+    }
 
     merged.set(key, {
       productId,
       variantId,
-      qty: (prev?.qty ?? 0) + qty
+      qty: nextQty
     });
   }
 
   return [...merged.values()];
+}
+
+function money(value: unknown): number {
+  const amount = Number(value);
+  if (!Number.isFinite(amount) || amount < 0) return 0;
+  return Math.round(amount);
 }
 
 export default handler(async (req) => {
@@ -96,13 +125,11 @@ export default handler(async (req) => {
         ? "DELIVERY"
         : null;
 
-  // New orders support only M-PESA STK Push and COD.
-  // Legacy Pochi records remain untouched.
   const paymentMethod =
-    body.paymentMethod === "COD"
-      ? "COD"
-      : body.paymentMethod === "MPESA"
-        ? "MPESA"
+    body.paymentMethod === "MPESA"
+      ? "MPESA"
+      : body.paymentMethod === "COD"
+        ? "COD"
         : null;
 
   if (!fulfilment) {
@@ -116,24 +143,25 @@ export default handler(async (req) => {
     );
   }
 
-  const c = (body.customer ?? {}) as Record<string, unknown>;
+  const customerInput =
+    (body.customer ?? {}) as Record<string, unknown>;
 
   const customer = {
-    customerName: str(c.name, 80),
-    phone: normalizeKePhone(str(c.phone, 20)),
-    deliveryAddress: str(c.address, 200),
-    county: str(c.county, 60),
-    town: str(c.town, 60),
-    deliveryInstructions: str(c.instructions, 300)
+    customerName: str(customerInput.name, 80),
+    phone: normalizeKePhone(str(customerInput.phone, 20)),
+    deliveryAddress: str(customerInput.address, 200),
+    county: str(customerInput.county, 60),
+    town: str(customerInput.town, 60),
+    deliveryInstructions: str(customerInput.instructions, 300)
   };
 
-  const loc = (body.location ?? null) as {
+  const location = (body.location ?? null) as {
     lat?: unknown;
     lng?: unknown;
   } | null;
 
-  const lat = Number(loc?.lat);
-  const lng = Number(loc?.lng);
+  const lat = Number(location?.lat);
+  const lng = Number(location?.lng);
 
   const deliveryLocation =
     Number.isFinite(lat) &&
@@ -143,41 +171,40 @@ export default handler(async (req) => {
     lng > 33.5 &&
     lng < 42.5
       ? {
-          lat: Math.round(lat * 1e6) / 1e6,
-          lng: Math.round(lng * 1e6) / 1e6
+          lat: Math.round(lat * 1_000_000) / 1_000_000,
+          lng: Math.round(lng * 1_000_000) / 1_000_000
         }
       : null;
 
-  if (fulfilment === "DELIVERY" && !deliveryLocation) {
-    throw new HttpError(
-      400,
-      "Pin your delivery location on the map."
-    );
-  }
-
   if (!customer.customerName) {
-    throw new HttpError(400, "Enter your name.");
+    throw new HttpError(400, "Enter your full name.");
   }
 
   if (!customer.phone) {
     throw new HttpError(
       400,
-      "Enter a valid Kenyan phone number, e.g. 0712 345 678."
+      "Enter a valid Kenyan phone number."
     );
   }
 
-  if (
-    fulfilment === "DELIVERY" &&
-    (
+  if (fulfilment === "DELIVERY") {
+    if (!deliveryLocation) {
+      throw new HttpError(
+        400,
+        "Pin your delivery location on the map."
+      );
+    }
+
+    if (
       !customer.deliveryAddress ||
       !customer.county ||
       !customer.town
-    )
-  ) {
-    throw new HttpError(
-      400,
-      "Enter your delivery address, town and county."
-    );
+    ) {
+      throw new HttpError(
+        400,
+        "Enter your delivery address, town and county."
+      );
+    }
   }
 
   if (paymentMethod === "MPESA") {
@@ -185,18 +212,18 @@ export default handler(async (req) => {
   }
 
   const orderRef = db.collection(C.orders).doc();
+  const paymentRef =
+    paymentMethod === "MPESA"
+      ? db.collection(C.payments).doc()
+      : null;
 
-  const {
-    totalKes,
-    sellerIds: orderSellers
-  } = await db.runTransaction(async (tx) => {
-    // Read payment settings.
-    const settings =
-      (
-        await tx.get(
-          db.doc(`${C.platformSettings}/main`)
-        )
-      ).data() ?? {};
+  const result = await db.runTransaction(async (tx) => {
+    // Read platform settings first.
+    const settingsSnap = await tx.get(
+      db.doc(`${C.platformSettings}/main`)
+    );
+
+    const settings = settingsSnap.data() ?? {};
 
     if (
       paymentMethod === "COD" &&
@@ -214,20 +241,18 @@ export default handler(async (req) => {
     ) {
       throw new HttpError(
         400,
-        "M-PESA prompt payments are currently unavailable."
+        "M-PESA payments are currently unavailable."
       );
     }
 
-    const feePerSeller =
+    const deliveryFeePerSeller =
       fulfilment === "DELIVERY"
-        ? Math.max(
-            0,
-            Math.round(Number(settings.deliveryFeeKes ?? 0))
-          )
+        ? money(settings.deliveryFeeKes)
         : 0;
 
+    // Read all product documents before writing anything.
     const productIds = [
-      ...new Set(items.map((i) => i.productId))
+      ...new Set(items.map((item) => item.productId))
     ];
 
     const productSnaps = await Promise.all(
@@ -238,10 +263,10 @@ export default handler(async (req) => {
 
     const products = new Map<string, DocumentData>();
 
-    for (const s of productSnaps) {
+    for (const snapshot of productSnaps) {
       if (
-        !s.exists ||
-        s.get("status") !== "PUBLISHED"
+        !snapshot.exists ||
+        snapshot.get("status") !== "PUBLISHED"
       ) {
         throw new HttpError(
           409,
@@ -249,17 +274,25 @@ export default handler(async (req) => {
         );
       }
 
-      products.set(s.id, s.data()!);
+      products.set(snapshot.id, snapshot.data()!);
     }
 
     const sellerIds = [
       ...new Set(
-        [...products.values()].map(
-          (p) => String(p.sellerId)
+        [...products.values()].map((product) =>
+          String(product.sellerId ?? "")
         )
       )
     ];
 
+    if (sellerIds.some((id) => !id)) {
+      throw new HttpError(
+        409,
+        "A product has an invalid seller record."
+      );
+    }
+
+    // Read every seller store before transaction writes.
     const storeSnaps = await Promise.all(
       sellerIds.map((id) =>
         tx.get(db.doc(`${C.stores}/${id}`))
@@ -268,16 +301,17 @@ export default handler(async (req) => {
 
     const stores = new Map<string, DocumentData>();
 
-    for (const s of storeSnaps) {
-      const store = s.data();
-      const expires =
+    for (const snapshot of storeSnaps) {
+      const store = snapshot.data();
+
+      const expiry =
         store?.subscriptionExpiresAt?.toMillis?.() ?? 0;
 
       if (
         !store ||
         store.suspended === true ||
         store.subscriptionStatus !== "ACTIVE" ||
-        expires < Date.now()
+        expiry < Date.now()
       ) {
         throw new HttpError(
           409,
@@ -285,16 +319,17 @@ export default handler(async (req) => {
         );
       }
 
-      const methods: string[] =
-        store.fulfilmentMethods ?? [];
+      const methods = Array.isArray(store.fulfilmentMethods)
+        ? store.fulfilmentMethods
+        : [];
 
-      const ok =
+      const offersFulfilment =
         fulfilment === "PICKUP"
           ? methods.includes("PICKUP")
           : methods.includes("DELIVERY") ||
             methods.includes("SELLER_DELIVERY");
 
-      if (!ok) {
+      if (!offersFulfilment) {
         throw new HttpError(
           409,
           `${store.name ?? "A seller"} does not offer ${
@@ -303,102 +338,115 @@ export default handler(async (req) => {
         );
       }
 
-      stores.set(s.id, store);
+      stores.set(snapshot.id, store);
     }
 
-    // Calculate prices and reserve stock.
+    // Prepare updated product variants and order lines.
     const variantState = new Map<string, Variant[]>();
 
-    for (const [id, p] of products) {
+    for (const [productId, product] of products) {
       variantState.set(
-        id,
-        ((p.variants as Variant[]) ?? []).map((v) => ({
-          ...v
-        }))
+        productId,
+        Array.isArray(product.variants)
+          ? (product.variants as Variant[]).map((variant) => ({
+              ...variant
+            }))
+          : []
       );
     }
 
-    const bySeller = new Map<
-      string,
-      Array<Record<string, unknown>>
-    >();
-
-    const allLines: Array<Record<string, unknown>> = [];
+    const allLines: OrderLine[] = [];
+    const bySeller = new Map<string, OrderLine[]>();
     let subtotalKes = 0;
 
-    for (const it of items) {
-      const p = products.get(it.productId)!;
+    for (const item of items) {
+      const product = products.get(item.productId)!;
+      const variants = variantState.get(item.productId)!;
 
-      const v = variantState
-        .get(it.productId)!
-        .find((x) => x.variantId === it.variantId);
+      const variant = variants.find(
+        (entry) => entry.variantId === item.variantId
+      );
 
-      if (!v) {
+      if (!variant) {
         throw new HttpError(
           409,
-          `The selected size/colour of ${p.name} is no longer available.`
+          `The selected size or colour of ${product.name ?? "this product"} is unavailable.`
         );
       }
 
-      if (Number(v.stock) < it.qty) {
+      const availableStock = Number(variant.stock ?? 0);
+
+      if (
+        !Number.isInteger(availableStock) ||
+        availableStock < item.qty
+      ) {
         throw new HttpError(
           409,
-          `Only ${Math.max(0, Number(v.stock))} left of ${p.name} (${v.size} / ${v.colour}).`
+          `Insufficient stock for ${product.name ?? "this product"}.`
         );
       }
 
-      v.stock = Number(v.stock) - it.qty;
+      const basePrice = money(product.priceKes);
+      const discountedPrice = Number(product.discountedPriceKes);
 
-      const base = Math.round(Number(p.priceKes));
-      const disc = Number(p.discountedPriceKes);
+      if (basePrice < 1) {
+        throw new HttpError(
+          409,
+          `${product.name ?? "A product"} has an invalid price.`
+        );
+      }
 
       const unitPriceKes =
-        Number.isFinite(disc) &&
-        disc > 0 &&
-        disc < base
-          ? Math.round(disc)
-          : base;
+        Number.isFinite(discountedPrice) &&
+        discountedPrice > 0 &&
+        discountedPrice < basePrice
+          ? Math.round(discountedPrice)
+          : basePrice;
 
-      const lineTotalKes = unitPriceKes * it.qty;
-      subtotalKes += lineTotalKes;
+      variant.stock = availableStock - item.qty;
 
-      const line = {
-        productId: it.productId,
-        variantId: it.variantId,
-        sellerId: String(p.sellerId),
-        name: String(p.name),
+      const lineTotalKes = unitPriceKes * item.qty;
+      const sellerId = String(product.sellerId);
+
+      const line: OrderLine = {
+        productId: item.productId,
+        variantId: item.variantId,
+        sellerId,
+        name: String(product.name ?? "Product"),
         image:
-          typeof p.thumbnail === "string"
-            ? p.thumbnail
+          typeof product.thumbnail === "string"
+            ? product.thumbnail
             : "",
-        size: v.size,
-        colour: v.colour,
+        size: String(variant.size ?? ""),
+        colour: String(variant.colour ?? ""),
         unitPriceKes,
-        qty: it.qty,
+        qty: item.qty,
         lineTotalKes
       };
 
+      subtotalKes += lineTotalKes;
       allLines.push(line);
 
-      const list = bySeller.get(line.sellerId) ?? [];
-      list.push(line);
-      bySeller.set(line.sellerId, list);
+      const sellerLines = bySeller.get(sellerId) ?? [];
+      sellerLines.push(line);
+      bySeller.set(sellerId, sellerLines);
     }
 
-    const deliveryKes = feePerSeller * bySeller.size;
-    const total = subtotalKes + deliveryKes;
+    const deliveryKes =
+      deliveryFeePerSeller * bySeller.size;
 
-    if (total < 1) {
+    const totalKes = subtotalKes + deliveryKes;
+
+    if (!Number.isSafeInteger(totalKes) || totalKes < 1) {
       throw new HttpError(
         400,
-        "Order total must be at least KES 1."
+        "The order total is invalid."
       );
     }
 
-    // Write order and seller-order records.
     const now = FieldValue.serverTimestamp();
 
-    const status =
+    const orderStatus =
       paymentMethod === "COD"
         ? "CONFIRMED"
         : "PENDING_PAYMENT";
@@ -408,6 +456,7 @@ export default handler(async (req) => {
         ? "UNPAID"
         : "PENDING";
 
+    // Create the main customer order.
     tx.set(orderRef, {
       customerId: uid,
       ...customer,
@@ -421,20 +470,21 @@ export default handler(async (req) => {
       sellerIds: [...bySeller.keys()],
       subtotalKes,
       deliveryKes,
-      totalKes: total,
-      status,
+      totalKes,
+      status: orderStatus,
       paymentStatus,
       createdAt: now,
       updatedAt: now
     });
 
-    for (const [sellerId, lines] of bySeller) {
-      const sub = lines.reduce(
-        (n, l) => n + Number(l.lineTotalKes),
+    // Create one seller order per seller.
+    for (const [sellerId, sellerLines] of bySeller) {
+      const store = stores.get(sellerId)!;
+
+      const sellerSubtotalKes = sellerLines.reduce(
+        (sum, line) => sum + line.lineTotalKes,
         0
       );
-
-      const store = stores.get(sellerId)!;
 
       tx.set(
         db.doc(
@@ -444,5 +494,137 @@ export default handler(async (req) => {
           orderId: orderRef.id,
           sellerId,
           customerId: uid,
-          storeName: store.name ?? "",
-          pickupAddres
+          storeName: String(store.name ?? ""),
+          pickupAddress: String(
+            store.pickupAddress ?? store.address ?? ""
+          ),
+          customerName: customer.customerName,
+          customerPhone: customer.phone,
+          deliveryAddress: customer.deliveryAddress,
+          county: customer.county,
+          town: customer.town,
+          deliveryInstructions: customer.deliveryInstructions,
+          deliveryLocation:
+            fulfilment === "DELIVERY"
+              ? deliveryLocation
+              : null,
+          fulfilment,
+          paymentMethod,
+          items: sellerLines,
+          subtotalKes: sellerSubtotalKes,
+          deliveryKes: deliveryFeePerSeller,
+          totalKes: sellerSubtotalKes + deliveryFeePerSeller,
+          status: orderStatus,
+          paymentStatus,
+          createdAt: now,
+          updatedAt: now
+        }
+      );
+    }
+
+    // Reserve stock by writing the updated variants.
+    for (const [productId, variants] of variantState) {
+      tx.update(
+        db.doc(`${C.products}/${productId}`),
+        {
+          variants,
+          updatedAt: now
+        }
+      );
+    }
+
+    // Create the pending payment record in the same transaction.
+    if (paymentRef) {
+      tx.set(paymentRef, {
+        type: "ORDER",
+        method: "MPESA",
+        orderId: orderRef.id,
+        customerId: uid,
+        sellerIds: [...bySeller.keys()],
+        amountKes: totalKes,
+        phone: customer.phone,
+        status: "INITIATED",
+        createdAt: now,
+        updatedAt: now
+      });
+    }
+
+    return {
+      totalKes,
+      sellerIds: [...bySeller.keys()]
+    };
+  });
+
+  // Send COD orders directly to the customer and sellers.
+  if (paymentMethod === "COD") {
+    await notify(
+      uid,
+      "Order placed",
+      `Your order #${orderRef.id.slice(-8)} has been placed. Pay on delivery.`,
+      `/account/orders/${orderRef.id}`
+    );
+
+    await notifyMany(
+      result.sellerIds,
+      "New order received",
+      `A new COD order #${orderRef.id.slice(-8)} is waiting for processing.`,
+      "/seller/orders"
+    );
+
+    return {
+      orderId: orderRef.id,
+      mpesa: false
+    };
+  }
+
+  // Start the M-PESA prompt after the order and stock reservation exist.
+  try {
+    const stk = await stkPush({
+      amount: result.totalKes,
+      phone: customer.phone!,
+      reference: `AVZ${orderRef.id.slice(-9)}`.toUpperCase(),
+      description: "AVENZA order"
+    });
+
+    await paymentRef!.update({
+      status: "PENDING",
+      checkoutRequestId: stk.checkoutRequestId,
+      merchantRequestId: stk.merchantRequestId,
+      updatedAt: FieldValue.serverTimestamp()
+    });
+
+    await orderRef.update({
+      checkoutRequestId: stk.checkoutRequestId,
+      updatedAt: FieldValue.serverTimestamp()
+    });
+
+    return {
+      orderId: orderRef.id,
+      mpesa: true,
+      checkoutRequestId: stk.checkoutRequestId
+    };
+  } catch (error) {
+    // Mark the payment failed and release reserved stock.
+    await paymentRef!.update({
+      status: "FAILED",
+      resultDesc:
+        error instanceof Error
+          ? error.message
+          : "M-PESA prompt could not be started.",
+      updatedAt: FieldValue.serverTimestamp()
+    });
+
+    await releaseUnpaidOrder(
+      orderRef.id,
+      "M-PESA prompt could not be started."
+    );
+
+    throw error instanceof HttpError
+      ? error
+      : new HttpError(
+          502,
+          "We could not send the M-PESA prompt. Your reserved stock has been released. Please try again."
+        );
+  }
+});
+
