@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { registerCustomer } from "@/features/auth/auth-service";
+import { BigLogo } from "@/components/Logo";
 
 export default function Register() {
   const nav = useNavigate();
@@ -23,6 +24,7 @@ export default function Register() {
 
   return (
     <section className="max-w-md mx-auto px-4 md:px-6 py-8 md:py-16">
+      <BigLogo />
       <h1 className="font-display text-3xl md:text-4xl mb-6 md:mb-8">Create account</h1>
       <form onSubmit={submit} className="space-y-4">
         <input required placeholder="Full name" value={form.fullName} onChange={set("fullName")}
