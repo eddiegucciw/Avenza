@@ -1,51 +1,108 @@
-import { useState } from "react";
-import { brandLogo } from "@/lib/brandLogo";
 
-/** AVENZA gold "A" mark with the wordmark and tagline from the design. */
-export function LogoMark({ className = "h-9 w-auto" }: { className?: string }) {
+import { useId } from "react";
+
+type LogoProps = {
+  compact?: boolean;
+};
+
+export function LogoMark({
+  className = "h-10 w-10"
+}: {
+  className?: string;
+}) {
+  const id = useId().replace(/:/g, "");
+
   return (
-    <svg viewBox="0 0 448 304" className={className} aria-hidden="true">
+    <svg
+      viewBox="0 0 100 100"
+      className={className}
+      role="img"
+      aria-label="AVENZA emblem"
+    >
       <defs>
-        <linearGradient id="avzGold" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#FFD36B" />
-          <stop offset=".5" stopColor="#F5B52E" />
-          <stop offset="1" stopColor="#C98A12" />
+        <linearGradient id={`${id}-gold`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#FFF0B5" />
+          <stop offset="35%" stopColor="#E8BD55" />
+          <stop offset="70%" stopColor="#C58B23" />
+          <stop offset="100%" stopColor="#FFD36A" />
         </linearGradient>
+
+        <filter id={`${id}-glow`} x="-80%" y="-80%" width="260%" height="260%">
+          <feGaussianBlur stdDeviation="4" result="blur" />
+          <feColorMatrix
+            in="blur"
+            type="matrix"
+            values="
+              1 0 0 0 1
+              0 0.65 0 0 0.35
+              0 0 0.1 0 0
+              0 0 0 0.9 0"
+            result="amber"
+          />
+          <feMerge>
+            <feMergeNode in="amber" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
       </defs>
-      <path fill="url(#avzGold)" d="M0 300 L185 22 L238 98 L150 232 L262 205 L215 250 L120 272 L100 300 Z" />
-      <path fill="url(#avzGold)" d="M185 22 L290 22 L448 300 L345 300 Z" />
-      <path fill="#000" opacity=".18" d="M264 160 L368 160 L448 300 L345 300 Z" />
+
+      <circle
+        cx="50"
+        cy="50"
+        r="43"
+        fill="#0B0B0D"
+        stroke="#7D5B20"
+        strokeWidth="1.5"
+      />
+
+      <circle
+        cx="50"
+        cy="50"
+        r="37"
+        fill="none"
+        stroke="#D7A83F"
+        strokeOpacity=".25"
+        strokeWidth="1"
+      />
+
+      <g filter={`url(#${id}-glow)`}>
+        <path
+          d="M18 76 L46 19 Q50 11 54 19 L82 76 H66 L50 43 L34 76 Z"
+          fill={`url(#${id}-gold)`}
+        />
+        <path
+          d="M37 62 H63 L70 76 H30 Z"
+          fill="#0B0B0D"
+          opacity=".96"
+        />
+        <path
+          d="M50 49 L56 61 H44 Z"
+          fill="#FFCA58"
+        />
+      </g>
     </svg>
   );
 }
 
-/** Your logo (bag + "AVENZA"): the build-time image, or — if that's missing — made in the browser from /logo.jpg. */
-function useBrandLogo() {
-  const [src, setSrc] = useState<string | null>("/brand/logo.png");
-  const fallback = () => {
-    setSrc(null);
-    brandLogo().then(setSrc).catch(() => setSrc(""));
-  };
-  return { src, fallback };
-}
-
-/**
- * Header logo: your uploaded logo (bag + "AVENZA").
- * Falls back to the drawn "A" and text if no logo image is available.
- */
-export function Logo({ compact = false }: { compact?: boolean }) {
-  const { src, fallback } = useBrandLogo();
-  const cls = compact ? "h-11 w-auto" : "h-14 md:h-16 w-auto";
-  if (src === null) return <span className={`${cls} inline-block aspect-[868/483]`} />;
-  if (src) return <img src={src} alt="AVENZA" className={cls} onError={fallback} />;
+export function Logo({ compact = false }: LogoProps) {
   return (
-    <span className="flex items-center gap-2.5">
-      <LogoMark className={compact ? "h-7 w-auto" : "h-9 md:h-10 w-auto"} />
-      <span className="leading-none">
-        <span className="block font-display font-semibold text-[1.55rem] md:text-[1.8rem] tracking-[0.12em] text-obsidian">AVENZA</span>
+    <span className="inline-flex items-center gap-2.5">
+      <LogoMark className={compact ? "h-9 w-9" : "h-11 w-11 md:h-12 md:w-12"} />
+
+      <span className="flex flex-col leading-none">
+        <span
+          className={
+            compact
+              ? "font-display text-xl font-bold tracking-[0.16em] text-obsidian"
+              : "font-display text-2xl md:text-3xl font-bold tracking-[0.16em] text-obsidian"
+          }
+        >
+          AVENZA
+        </span>
+
         {!compact && (
-          <span className="block mt-1 text-[0.55rem] md:text-[0.6rem] font-semibold tracking-[0.32em] text-gold">
-            FASHION • STYLE • YOU
+          <span className="mt-1 text-[9px] md:text-[10px] font-semibold tracking-[0.3em] text-[#B8872C]">
+            FASHION · STYLE · YOU
           </span>
         )}
       </span>
@@ -53,9 +110,10 @@ export function Logo({ compact = false }: { compact?: boolean }) {
   );
 }
 
-/** Larger logo for the sign-in and sign-up pages; hidden if the image isn't there. */
 export function BigLogo() {
-  const { src, fallback } = useBrandLogo();
-  if (!src) return null;
-  return <img src={src} alt="AVENZA" className="h-24 w-auto mx-auto mb-6" onError={fallback} />;
+  return (
+    <div className="flex justify-center mb-6">
+      <Logo />
+    </div>
+  );
 }
