@@ -39,10 +39,10 @@ export default function SellerRegistration() {
       </div>
     );
   }
-  if (profile?.role === "seller") {
+  if (existing === undefined) return <div className="p-20 text-center text-stone">Loading…</div>;
+  if (profile?.role === "seller" || (profile?.role === "admin" && existing?.status === "APPROVED")) {
     return <div className="p-20 text-center text-stone">You're an approved seller. <Link to="/seller" className="underline">Go to your dashboard</Link>.</div>;
   }
-  if (existing === undefined) return <div className="p-20 text-center text-stone">Loading…</div>;
   if (existing && existing.status !== "REJECTED") {
     return (
       <section className="max-w-md mx-auto px-4 md:px-6 py-8 md:py-16 text-center">

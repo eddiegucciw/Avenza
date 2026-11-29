@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { adminAuth, db, FieldValue } from "./firebase-admin.js";
+import { adminAuth, ConfigError, db, FieldValue } from "./firebase-admin.js";
 import { C } from "./collections.js";
 
 export class HttpError extends Error {
@@ -27,7 +27,8 @@ export async function requireUser(req: VercelRequest): Promise<string> {
   try {
     const decoded = await adminAuth.verifyIdToken(token);
     return decoded.uid;
-  } catch {
+  } catch (e) {
+    if (e instanceof ConfigError) throw e;
     throw new HttpError(401, "Your session has expired. Please sign in again.");
   }
 }
@@ -43,7 +44,9 @@ export async function requireRole(req: VercelRequest, role: "admin" | "seller") 
   const profile = await getProfile(uid);
   if (!profile) throw new HttpError(403, "Your account profile is missing.");
   if (profile.suspended === true) throw new HttpError(403, "Your account is suspended.");
-  if (profile.role !== role) {
+  // An admin can also run their own store, so admins pass seller checks too.
+  const ok = profile.role === role || (role === "seller" && profile.role === "admin");
+  if (!ok) {
     throw new HttpError(403, role === "admin" ? "Administrators only." : "Approved sellers only.");
   }
   return { uid, profile };
@@ -63,6 +66,9 @@ export function handler(fn: (req: VercelRequest) => Promise<Json | void>) {
     } catch (e) {
       if (e instanceof HttpError) {
         res.status(e.status).json({ error: e.message });
+      } else if (e instanceof ConfigError) {
+        console.error(e.message);
+        res.status(500).json({ error: e.message });
       } else {
         console.error(e);
         res.status(500).json({ error: "Something went wrong. Please try again." });
