@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { doc, getDoc } from "firebase/firestore";
@@ -25,8 +25,9 @@ export default function Checkout() {
     town: "",
     deliveryInstructions: "",
     fulfilment: "DELIVERY" as "DELIVERY" | "PICKUP",
-    paymentMethod: "MPESA" as "MPESA" | "COD"
+    paymentMethod: "MPESA" as "MPESA" | "COD" | "POCHI"
   });
+  const [pochiCode, setPochiCode] = useState("");
   const [pinned, setPinned] = useState<LatLng | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,6 +40,17 @@ export default function Checkout() {
   const sellerCount = useMemo(() => new Set(items.map((i) => i.sellerId)).size, [items]);
   const deliveryEstimate = form.fulfilment === "DELIVERY" ? (settings?.deliveryFeeKes ?? 0) * sellerCount : 0;
   const codEnabled = settings?.codEnabled !== false;
+  const stkEnabled = settings?.stkEnabled !== false;
+  const pochiNumber = settings?.pochiNumber ?? "";
+  // Pick a payment method that is actually on.
+  useEffect(() => {
+    if (!settings) return;
+    const ok = (m: string) => (m === "MPESA" && stkEnabled) || (m === "POCHI" && !!pochiNumber) || (m === "COD" && codEnabled);
+    if (!ok(form.paymentMethod)) {
+      const next = stkEnabled ? "MPESA" : pochiNumber ? "POCHI" : "COD";
+      setForm((f) => ({ ...f, paymentMethod: next }));
+    }
+  }, [settings]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (items.length === 0) {
     return (
@@ -53,6 +65,10 @@ export default function Checkout() {
     setError(null);
     if (!/^254[71]\d{8}$/.test(normalizePhone(form.phone))) {
       setError("Enter a valid Kenyan phone number, e.g. 0712 345 678.");
+      return;
+    }
+    if (form.paymentMethod === "POCHI" && !/^[A-Z0-9]{8,12}$/.test(pochiCode.trim().toUpperCase())) {
+      setError("Send the money to Pochi la Biashara first, then enter the M-PESA confirmation code (e.g. SKL4ABC12D).");
       return;
     }
     if (form.fulfilment === "DELIVERY" && !pinned) {
@@ -73,7 +89,8 @@ export default function Checkout() {
         },
         location: form.fulfilment === "DELIVERY" ? pinned : null,
         fulfilment: form.fulfilment,
-        paymentMethod: form.paymentMethod
+        paymentMethod: form.paymentMethod,
+        pochiCode: form.paymentMethod === "POCHI" ? pochiCode.trim().toUpperCase() : undefined
       });
       clear();
       nav(`/account/orders/${res.orderId}`, { state: { justPlaced: true } });
@@ -105,7 +122,8 @@ export default function Checkout() {
           <label className="text-sm">
             <span className="block text-stone mb-1">Payment</span>
             <select value={form.paymentMethod} onChange={set("paymentMethod")} className={field}>
-              <option value="MPESA">M-PESA</option>
+              {stkEnabled && <option value="MPESA">M-PESA (prompt on phone)</option>}
+              {pochiNumber && <option value="POCHI">Pochi la Biashara</option>}
               {codEnabled && <option value="COD">Cash on delivery</option>}
             </select>
           </label>
@@ -144,11 +162,25 @@ export default function Checkout() {
         {form.paymentMethod === "MPESA" && (
           <p className="text-sm text-stone">You'll get an M-PESA prompt on your phone. Enter your PIN to pay.</p>
         )}
+        {form.paymentMethod === "POCHI" && (
+          <div className="rounded-2xl border border-gold/50 bg-white p-4 text-sm space-y-2">
+            <p className="font-medium">Pay with Pochi la Biashara</p>
+            <ol className="list-decimal pl-5 text-stone space-y-1">
+              <li>On your phone: M-PESA → Lipa na M-PESA → <b>Pochi la Biashara</b> (or dial *334#).</li>
+              <li>Number: <b className="text-obsidian">{pochiNumber}</b>{settings?.pochiName ? ` (${settings.pochiName})` : ""}</li>
+              <li>Amount: <b className="text-obsidian">{kes(subtotal() + deliveryEstimate)}</b></li>
+              <li>Enter the code from the M-PESA confirmation SMS below.</li>
+            </ol>
+            <input value={pochiCode} onChange={(e) => setPochiCode(e.target.value.toUpperCase())} placeholder="M-PESA code, e.g. SKL4ABC12D"
+              maxLength={12} autoCapitalize="characters" className={field} />
+            <p className="text-xs text-stone">Your order is confirmed once AVENZA checks the payment.</p>
+          </div>
+        )}
         {error && <p className="text-sm text-red-400">{error}</p>}
 
         <button disabled={busy}
           className="w-full bg-gold text-ink font-semibold rounded-full py-3 text-sm tracking-wide hover:bg-gold-light transition-colors disabled:opacity-60">
-          {busy ? "Placing order…" : form.paymentMethod === "MPESA" ? "Place order & pay with M-PESA" : "Place order"}
+          {busy ? "Placing order…" : form.paymentMethod === "MPESA" ? "Place order & pay with M-PESA" : form.paymentMethod === "POCHI" ? "I've paid — place order" : "Place order"}
         </button>
       </form>
     </section>

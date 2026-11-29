@@ -35,7 +35,13 @@ export default handler(async (req) => {
   const body = readBody(req);
   const items = parseItems(body.items);
   const fulfilment = body.fulfilment === "PICKUP" ? "PICKUP" : body.fulfilment === "DELIVERY" ? "DELIVERY" : null;
-  const paymentMethod = body.paymentMethod === "COD" ? "COD" : body.paymentMethod === "MPESA" ? "MPESA" : null;
+  const paymentMethod = body.paymentMethod === "COD" ? "COD" : body.paymentMethod === "MPESA" ? "MPESA"
+    : body.paymentMethod === "POCHI" ? "POCHI" : null;
+  // Pochi la Biashara: the customer sends the money themselves and gives us the M-PESA confirmation code.
+  const pochiCode = str(body.pochiCode, 20).toUpperCase().replace(/\s/g, "");
+  if (paymentMethod === "POCHI" && !/^[A-Z0-9]{8,12}$/.test(pochiCode)) {
+    throw new HttpError(400, "Enter the M-PESA confirmation code from your Pochi payment (e.g. SKL4ABC12D).");
+  }
   if (!fulfilment) throw new HttpError(400, "Choose delivery or pickup.");
   if (!paymentMethod) throw new HttpError(400, "Choose a payment method.");
 
@@ -71,6 +77,12 @@ export default handler(async (req) => {
     const settings = (await tx.get(db.doc(`${C.platformSettings}/main`))).data() ?? {};
     if (paymentMethod === "COD" && settings.codEnabled === false) {
       throw new HttpError(400, "Cash on delivery is currently unavailable.");
+    }
+    if (paymentMethod === "POCHI" && !settings.pochiNumber) {
+      throw new HttpError(400, "Pochi la Biashara payments are not set up yet.");
+    }
+    if (paymentMethod === "MPESA" && settings.stkEnabled === false) {
+      throw new HttpError(400, "M-PESA prompt payments are currently unavailable. Please choose another payment method.");
     }
     const feePerSeller = fulfilment === "DELIVERY" ? Math.max(0, Math.round(Number(settings.deliveryFeeKes ?? 0))) : 0;
 
@@ -176,6 +188,19 @@ export default handler(async (req) => {
     const short = orderRef.id.slice(-8);
     await notifyMany(orderSellers, "New order", `Order #${short} (cash on delivery) is waiting for you to accept.`, "/seller/orders");
     await notify(uid, "Order placed", `Order #${short} is confirmed. Pay cash when it arrives.`, `/account/orders/${orderRef.id}`);
+    return { orderId: orderRef.id };
+  }
+
+  // ---- Pochi la Biashara: record the customer's code; AVENZA confirms it in Admin → Pochi payments ----
+  if (paymentMethod === "POCHI") {
+    const payRef = db.collection(C.payments).doc();
+    await payRef.set({
+      type: "ORDER", method: "POCHI", orderId: orderRef.id, customerId: uid, amountKes: totalKes, phone: customer.phone,
+      mpesaReceipt: pochiCode, checkoutRequestId: `POCHI-${payRef.id}`,
+      status: "PENDING", createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp()
+    });
+    await orderRef.update({ paymentId: payRef.id, pochiCode });
+    await notify(uid, "Payment being checked", `We received your Pochi code ${pochiCode} for order #${orderRef.id.slice(-8)}. We'll confirm it shortly.`, `/account/orders/${orderRef.id}`);
     return { orderId: orderRef.id };
   }
 

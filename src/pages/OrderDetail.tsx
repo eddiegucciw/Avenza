@@ -99,6 +99,7 @@ export default function OrderDetail() {
   if (!order) return <div className="p-20 text-center text-stone">Order not found.</div>;
 
   const waitingForMpesa = order.paymentMethod === "MPESA" && order.status === "PENDING_PAYMENT";
+  const waitingForPochi = order.paymentMethod === "POCHI" && order.status === "PENDING_PAYMENT";
 
   return (
     <section className="max-w-3xl mx-auto px-4 md:px-6 py-6 md:py-12">
@@ -120,7 +121,21 @@ export default function OrderDetail() {
           {checkMsg && <p className="mt-2 text-stone">{checkMsg}</p>}
         </div>
       )}
-      {order.status === "CANCELLED" && order.paymentStatus === "FAILED" && (
+      {waitingForPochi && (
+        <div className="border border-champagne bg-white p-5 mb-6 text-sm">
+          <p className="font-medium mb-1">Checking your Pochi la Biashara payment</p>
+          <p className="text-stone">
+            We received your M-PESA code <b className="text-obsidian">{order.pochiCode}</b>. Your order will be confirmed as soon as
+            AVENZA checks the payment. This page updates automatically.
+          </p>
+        </div>
+      )}
+      {order.status === "CANCELLED" && order.paymentStatus === "FAILED" && order.paymentMethod === "POCHI" && (
+        <div className="border border-red-400/40 bg-white p-5 mb-6 text-sm text-red-400">
+          This order was cancelled because we couldn't verify your Pochi payment. If you did pay, please contact AVENZA with your M-PESA code.
+        </div>
+      )}
+      {order.status === "CANCELLED" && order.paymentStatus === "FAILED" && order.paymentMethod === "MPESA" && (
         <div className="border border-red-400/40 bg-white p-5 mb-6 text-sm text-red-400">
           This order was cancelled because the M-PESA payment didn't go through. You were not charged.
         </div>
@@ -130,7 +145,7 @@ export default function OrderDetail() {
         <div className="flex justify-between"><span className="text-stone">Status</span><span>{label(order.status)}</span></div>
         <div className="flex justify-between">
           <span className="text-stone">Payment</span>
-          <span>{label(order.paymentStatus)} · {order.paymentMethod === "COD" ? "Cash on delivery" : "M-PESA"}</span>
+          <span>{label(order.paymentStatus)} · {order.paymentMethod === "COD" ? "Cash on delivery" : order.paymentMethod === "POCHI" ? "Pochi la Biashara" : "M-PESA"}</span>
         </div>
         <div className="flex justify-between"><span className="text-stone">Fulfilment</span><span>{label(order.fulfilment)}</span></div>
         {order.fulfilment === "DELIVERY" && (
