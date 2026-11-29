@@ -160,7 +160,8 @@ service cloud.firestore {
     function avzMe() { return get(/databases/$(database)/documents/avenza_users/$(avzUid())).data; }
     // Roles live in avenza_users/{uid}.role and can only be changed by the server (Vercel API / admin script).
     function avzIsAdmin() { return avzHasProfile() && avzMe().role == 'admin'; }
-    function avzIsSeller() { return avzHasProfile() && avzMe().role == 'seller' && avzMe().get('suspended', false) != true; }
+    // Admins can also run their own store.
+    function avzIsSeller() { return avzHasProfile() && avzMe().role in ['seller', 'admin'] && avzMe().get('suspended', false) != true; }
     function avzChanged() { return request.resource.data.diff(resource.data).affectedKeys(); }
 
     match /avenza_users/{userId} {
