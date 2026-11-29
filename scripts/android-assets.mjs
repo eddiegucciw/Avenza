@@ -1,6 +1,6 @@
 // Generates the AVENZA launcher icons and splash screens for the Android project.
 // Runs automatically after `npx cap sync android` (package.json "capacitor:sync:after").
-import { existsSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { logoPieces } from "./logo-crops.mjs";
 
@@ -70,4 +70,16 @@ for (const dir of readdirSync(RES).filter((n) => n.startsWith("drawable"))) {
   writeFileSync(file, buf);
 }
 
-console.log("[avenza] Android icons and splash screens updated.");
+// Let the map at checkout use the phone's GPS ("Use my location").
+const MANIFEST = "android/app/src/main/AndroidManifest.xml";
+if (existsSync(MANIFEST)) {
+  let xml = readFileSync(MANIFEST, "utf8");
+  for (const perm of ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"]) {
+    if (!xml.includes(`android.permission.${perm}`)) {
+      xml = xml.replace("</manifest>", `    <uses-permission android:name="android.permission.${perm}" />\n</manifest>`);
+    }
+  }
+  writeFileSync(MANIFEST, xml);
+}
+
+console.log("[avenza] Android icons, splash screens and permissions updated.");
