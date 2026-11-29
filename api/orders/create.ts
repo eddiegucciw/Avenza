@@ -48,6 +48,15 @@ export default handler(async (req) => {
     town: str(c.town, 60),
     deliveryInstructions: str(c.instructions, 300)
   };
+  // Delivery pin chosen on the map (Kenya only).
+  const loc = (body.location ?? null) as { lat?: unknown; lng?: unknown } | null;
+  const lat = Number(loc?.lat), lng = Number(loc?.lng);
+  const deliveryLocation = Number.isFinite(lat) && Number.isFinite(lng) && lat > -5.5 && lat < 5.5 && lng > 33.5 && lng < 42.5
+    ? { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6 }
+    : null;
+  if (fulfilment === "DELIVERY" && !deliveryLocation) {
+    throw new HttpError(400, "Pin your delivery location on the map.");
+  }
   if (!customer.customerName) throw new HttpError(400, "Enter your name.");
   if (!customer.phone) throw new HttpError(400, "Enter a valid Kenyan phone number, e.g. 0712 345 678.");
   if (fulfilment === "DELIVERY" && (!customer.deliveryAddress || !customer.county || !customer.town)) {
@@ -136,7 +145,8 @@ export default handler(async (req) => {
     const paymentStatus = paymentMethod === "COD" ? "UNPAID" : "PENDING";
 
     tx.set(orderRef, {
-      customerId: uid, ...customer, fulfilment, paymentMethod,
+      customerId: uid, ...customer, deliveryLocation: fulfilment === "DELIVERY" ? deliveryLocation : null,
+      fulfilment, paymentMethod,
       items: allLines, sellerIds: [...bySeller.keys()],
       subtotalKes, deliveryKes, totalKes: total,
       status, paymentStatus, createdAt: now, updatedAt: now
@@ -148,7 +158,8 @@ export default handler(async (req) => {
       tx.set(db.doc(`${C.sellerOrders}/${orderRef.id}_${sellerId}`), {
         orderId: orderRef.id, sellerId, customerId: uid, storeName: store.name ?? "",
         pickupAddress: fulfilment === "PICKUP" ? store.pickupAddress ?? store.location ?? "" : "",
-        ...customer, fulfilment, paymentMethod, items: lines,
+        ...customer, deliveryLocation: fulfilment === "DELIVERY" ? deliveryLocation : null,
+        fulfilment, paymentMethod, items: lines,
         subtotalKes: sub, deliveryKes: feePerSeller, totalKes: sub + feePerSeller,
         status, paymentStatus, createdAt: now, updatedAt: now
       });
