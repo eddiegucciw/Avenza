@@ -6,6 +6,7 @@ import { compressImage, LIMITS, sizeOf } from "@/lib/images";
 import { useAuth } from "@/hooks/useAuth";
 import { Product, ProductImages, ProductVariant } from "@/types";
 import { C } from "@/lib/collections";
+import { api } from "@/lib/api";
 
 const CATEGORIES = ["mens-fashion", "womens-fashion", "childrens-fashion", "teen-fashion", "shoes", "sneakers", "accessories", "sportswear"];
 const field = "w-full border border-obsidian/15 bg-white px-4 py-3 outline-none focus:border-champagne";
@@ -85,7 +86,7 @@ export default function SellerProductForm() {
     });
   }
 
-  async function submit(e: React.FormEvent | React.MouseEvent, status: "DRAFT" | "PENDING_APPROVAL" | "ARCHIVED") {
+  async function submit(e: React.FormEvent | React.MouseEvent, action: "DRAFT" | "PUBLISH" | "ARCHIVED") {
     e.preventDefault();
     if (!user) return;
     setError(null);
@@ -94,14 +95,14 @@ export default function SellerProductForm() {
     const cleanVariants = variants
       .filter((v) => v.size.trim() && v.colour.trim())
       .map((v) => ({ ...v, size: v.size.trim(), colour: v.colour.trim(), sku: v.sku.trim(), stock: Math.max(0, Math.floor(Number(v.stock) || 0)) }));
-    if (status === "PENDING_APPROVAL") {
+    if (action === "PUBLISH") {
       if (!form.name.trim() || !form.description.trim()) { setError("Add a name and description."); return; }
       if (!Number.isFinite(price) || price < 1) { setError("Enter a price of at least KES 1."); return; }
       if (discount !== null && (discount < 1 || discount >= price)) { setError("The discounted price must be lower than the price."); return; }
       if (photos.length === 0) { setError("Add at least one photo."); return; }
       if (cleanVariants.length === 0) { setError("Add at least one size & colour with stock."); return; }
     }
-    if (status === "ARCHIVED" && !confirm("Archive this product? It will be hidden from the shop.")) return;
+    if (action === "ARCHIVED" && !confirm("Archive this product? It will be hidden from the shop.")) return;
 
     setBusy(true);
     try {
@@ -125,7 +126,8 @@ export default function SellerProductForm() {
         imageCount: photos.length,
         variants: cleanVariants,
         condition: form.condition,
-        status,
+        // Publishing = save as a draft, then the server checks the plan and puts it live.
+        status: action === "ARCHIVED" ? "ARCHIVED" : "DRAFT",
         updatedAt: serverTimestamp()
       };
 
@@ -134,6 +136,15 @@ export default function SellerProductForm() {
       else batch.set(productRef, { ...payload, salesCount: 0, createdAt: serverTimestamp() });
       batch.set(doc(db, C.productImages, productRef.id), { sellerId: user.uid, images: photos, updatedAt: serverTimestamp() });
       await batch.commit();
+      if (action === "PUBLISH") {
+        try {
+          await api("seller/publish", { productId: productRef.id });
+        } catch (err) {
+          setError(err instanceof Error ? err.message : "Saved as a draft, but it couldn't be published.");
+          if (!editing) nav(`/seller/products/${productRef.id}`, { replace: true });
+          return;
+        }
+      }
       nav("/seller/products");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Save failed.");
@@ -153,10 +164,10 @@ export default function SellerProductForm() {
     <section className="max-w-2xl mx-auto px-4 md:px-6 py-6 md:py-12">
       <h1 className="font-display text-4xl mb-2">{editing ? "Edit product" : "New product"}</h1>
       <p className="text-sm text-stone mb-8">
-        Every new listing and every edit is reviewed by AVENZA before it appears in the shop.
-        Publishing needs an active subscription.
+        Tap Publish and your product goes live in the shop straight away. Publishing needs an active plan;
+        editing a live product takes it offline until you publish again.
       </p>
-      <form onSubmit={(e) => submit(e, "PENDING_APPROVAL")} className="space-y-4">
+      <form onSubmit={(e) => submit(e, "PUBLISH")} className="space-y-4">
         <input required placeholder="Product name" value={form.name} onChange={set("name")} className={field} />
         <textarea required placeholder="Description" value={form.description} onChange={set("description")} rows={3} className={field} />
         <input placeholder="Brand" value={form.brand} onChange={set("brand")} className={field} />
@@ -229,7 +240,7 @@ export default function SellerProductForm() {
           </button>
           <button type="submit" disabled={busy}
             className="flex-1 bg-gold text-ink font-semibold rounded-full py-3 text-sm tracking-wide hover:bg-gold-light transition-colors disabled:opacity-60">
-            {busy ? "Saving…" : "Submit for approval"}
+            {busy ? "Saving…" : "Publish"}
           </button>
         </div>
       </form>
