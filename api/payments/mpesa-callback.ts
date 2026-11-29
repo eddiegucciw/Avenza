@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { applyPaymentResult } from "../_lib/payments.js";
+import { env } from "../_lib/mpesa.js";
 
 type Item = { Name: string; Value?: string | number };
 
@@ -13,7 +14,7 @@ export default async function mpesaCallback(req: VercelRequest, res: VercelRespo
     res.status(405).json({ ResultCode: 1, ResultDesc: "Method not allowed" });
     return;
   }
-  const secret = process.env.MPESA_CALLBACK_SECRET;
+  const secret = env("MPESA_CALLBACK_SECRET");
   if (!secret || req.query.secret !== secret) {
     res.status(401).json({ ResultCode: 1, ResultDesc: "Unauthorized" });
     return;
