@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-30 -10 660 480">
+  <defs>
+    <linearGradient id="avzG" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFE29A"/>
+      <stop offset=".35" stop-color="#F7C04A"/>
+      <stop offset=".7" stop-color="#E39B1B"/>
+      <stop offset="1" stop-color="#B9770C"/>
+    </linearGradient>
+    <linearGradient id="avzGside" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8F5A06"/>
+      <stop offset="1" stop-color="#C98A12"/>
+    </linearGradient>
+    <linearGradient id="avzSwoosh" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#C98A12"/>
+      <stop offset=".5" stop-color="#FFD36B"/>
+      <stop offset="1" stop-color="#F5B52E"/>
+    </linearGradient>
+    <filter id="avzGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="7" result="b"/>
+      <feFlood flood-color="#FFA41B" flood-opacity=".85"/>
+      <feComposite in2="b" operator="in" result="glow"/>
+      <feMerge><feMergeNode in="glow"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <g filter="url(#avzGlow)">
+    <g transform="translate(140 0)">
+    <!-- handles -->
+    <path d="M118 92 C118 30 168 30 168 92" fill="none" stroke="url(#avzG)" stroke-width="11" stroke-linecap="round"/>
+    <path d="M150 92 C150 22 208 22 208 92" fill="none" stroke="url(#avzG)" stroke-width="11" stroke-linecap="round"/>
+    <!-- bag side and front -->
+    <path d="M72 92 L92 92 L66 250 L46 244 Z" fill="url(#avzGside)"/>
+    <path d="M92 92 L238 92 L276 250 L66 250 Z" fill="url(#avzG)"/>
+    <!-- black "A" cut out of the bag -->
+    <path d="M168 118 L232 250 L104 250 Z" fill="#0B0B0D"/>
+    <!-- hanger inside the A -->
+    <g fill="none" stroke="url(#avzG)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M160 158 C160 148 176 148 176 158 C176 166 168 166 168 174"/>
+      <path d="M168 174 L140 196 L196 196 Z"/>
+    </g>
+    <!-- swoosh (the A's crossbar) -->
+    <path d="M18 262 C110 236 214 196 306 140 C266 186 170 236 18 262 Z" fill="url(#avzSwoosh)"/>
+    <path d="M262 118 C302 112 318 128 300 150" fill="none" stroke="url(#avzSwoosh)" stroke-width="7" stroke-linecap="round"/>
+  </g>
+    <g transform="translate(0 316)"><g fill="none" stroke="url(#avzG)" stroke-width="11" stroke-linejoin="miter" stroke-miterlimit="1.5" stroke-linecap="butt"><path d="M0 90 L40 0 L80 90"/><path d="M26 90 L40 62 L54 90 Z" fill="url(#avzG)" stroke="none"/><path d="M104 0 L144 90 L184 0"/><path d="M288 0 H213 V90 H288 M213 45 H274"/><path d="M317 90 V0 L387 90 V0"/><path d="M418 0 H494 L418 90 H494"/><path d="M520 90 L560 0 L600 90"/><path d="M546 90 L560 62 L574 90 Z" fill="url(#avzG)" stroke="none"/></g></g>
+    <text x="300" y="456" text-anchor="middle" font-family="Montserrat, Arial, Helvetica, sans-serif" font-size="26" font-weight="600" letter-spacing="9" fill="#FFB43A">FASHION • STYLE • YOU</text>
+  </g>
+</svg>
