@@ -18,5 +18,6 @@ export const C = {
   notifications: `${PREFIX}notifications`,
   platformSettings: `${PREFIX}platformSettings`,
   storeRatings: `${PREFIX}storeRatings`,
+  chats: `${PREFIX}chats`,
   auditLogs: `${PREFIX}auditLogs`
 } as const;

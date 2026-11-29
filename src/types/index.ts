@@ -138,6 +138,7 @@ export interface Order {
   county: string;
   town: string;
   deliveryInstructions: string;
+  deliveryLocation?: { lat: number; lng: number } | null;
   fulfilment: "DELIVERY" | "PICKUP";
   paymentMethod: "MPESA" | "COD";
   subtotalKes: number;
@@ -169,6 +170,7 @@ export interface SellerOrder {
   town: string;
   deliveryInstructions: string;
   pickupAddress: string;
+  deliveryLocation?: { lat: number; lng: number } | null;
   fulfilment: "DELIVERY" | "PICKUP";
   paymentMethod: "MPESA" | "COD";
   items: OrderItem[];
@@ -180,6 +182,39 @@ export interface SellerOrder {
   refundDue?: boolean;
   createdAt: Timestamp;
   updatedAt: Timestamp;
+}
+
+export interface StoreRating {
+  storeId: string;
+  userId: string;
+  userName?: string;
+  stars: number;
+  comment?: string;
+  sellerOrderId: string;
+  createdAt: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface Chat {
+  participants: [string, string];
+  buyerId: string;
+  sellerId: string;
+  buyerName: string;
+  storeName: string;
+  productId?: string;
+  productName?: string;
+  productThumb?: string;
+  lastMessage?: string;
+  lastSenderId?: string;
+  lastAt?: Timestamp;
+  unreadFor?: string | null;
+  createdAt: Timestamp;
+}
+
+export interface ChatMessage {
+  senderId: string;
+  text: string;
+  createdAt: Timestamp;
 }
 
 export interface PlatformSettings {
