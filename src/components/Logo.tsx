@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { brandLogo } from "@/lib/brandLogo";
 
 /** AVENZA gold "A" mark with the wordmark and tagline from the design. */
 export function LogoMark({ className = "h-9 w-auto" }: { className?: string }) {
@@ -18,15 +19,25 @@ export function LogoMark({ className = "h-9 w-auto" }: { className?: string }) {
   );
 }
 
+/** Your logo (bag + "AVENZA"): the build-time image, or — if that's missing — made in the browser from /logo.jpg. */
+function useBrandLogo() {
+  const [src, setSrc] = useState<string | null>("/brand/logo.png");
+  const fallback = () => {
+    setSrc(null);
+    brandLogo().then(setSrc).catch(() => setSrc(""));
+  };
+  return { src, fallback };
+}
+
 /**
- * Header logo: your uploaded logo (bag + "AVENZA", built from public/logo.png at build time).
- * Falls back to the drawn "A" and text if the image isn't there.
+ * Header logo: your uploaded logo (bag + "AVENZA").
+ * Falls back to the drawn "A" and text if no logo image is available.
  */
 export function Logo({ compact = false }: { compact?: boolean }) {
-  const [failed, setFailed] = useState(false);
-  if (!failed) {
-    return <img src="/brand/logo.png" alt="AVENZA" className={compact ? "h-11 w-auto" : "h-14 md:h-16 w-auto"} onError={() => setFailed(true)} />;
-  }
+  const { src, fallback } = useBrandLogo();
+  const cls = compact ? "h-11 w-auto" : "h-14 md:h-16 w-auto";
+  if (src === null) return <span className={`${cls} inline-block aspect-[868/483]`} />;
+  if (src) return <img src={src} alt="AVENZA" className={cls} onError={fallback} />;
   return (
     <span className="flex items-center gap-2.5">
       <LogoMark className={compact ? "h-7 w-auto" : "h-9 md:h-10 w-auto"} />
@@ -44,7 +55,7 @@ export function Logo({ compact = false }: { compact?: boolean }) {
 
 /** Larger logo for the sign-in and sign-up pages; hidden if the image isn't there. */
 export function BigLogo() {
-  const [failed, setFailed] = useState(false);
-  if (failed) return null;
-  return <img src="/brand/logo.png" alt="AVENZA" className="h-24 w-auto mx-auto mb-6" onError={() => setFailed(true)} />;
+  const { src, fallback } = useBrandLogo();
+  if (!src) return null;
+  return <img src={src} alt="AVENZA" className="h-24 w-auto mx-auto mb-6" onError={fallback} />;
 }
