@@ -1,12 +1,61 @@
 import { useEffect, useState } from "react";
-import { collection, doc, onSnapshot, query, where } from "firebase/firestore";
+import { collection, doc, getDoc, onSnapshot, query, serverTimestamp, setDoc, where } from "firebase/firestore";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { db } from "@/lib/firebase";
 import { api } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 import { Order, SellerOrder } from "@/types";
-import { kes } from "@/lib/utils";
+import { kes, mapsLink } from "@/lib/utils";
+import { StarPicker } from "@/components/Stars";
 import { C } from "@/lib/collections";
+
+/** Lets the customer rate a store once their part of the order is delivered (one rating per store, editable). */
+function RateStore({ part }: { part: SellerOrder & { id: string } }) {
+  const { user, profile } = useAuth();
+  const [stars, setStars] = useState(0);
+  const [comment, setComment] = useState("");
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const id = `${part.sellerId}_${user?.uid}`;
+
+  useEffect(() => {
+    if (!user) return;
+    getDoc(doc(db, C.storeRatings, id)).then((s) => {
+      if (s.exists()) { setStars(Number(s.get("stars")) || 0); setComment(String(s.get("comment") ?? "")); setSaved(true); }
+    }).catch(() => {});
+  }, [id, user]);
+
+  async function save() {
+    if (!user || stars < 1) { setError("Tap the stars to rate."); return; }
+    setBusy(true); setError(null);
+    try {
+      await setDoc(doc(db, C.storeRatings, id), {
+        storeId: part.sellerId, userId: user.uid, userName: (profile?.fullName ?? "").split(" ")[0] || "Customer",
+        stars, comment: comment.trim().slice(0, 500), sellerOrderId: part.id,
+        createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+      });
+      setSaved(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't save your rating.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mt-3 rounded-xl bg-ivory p-3 text-sm">
+      <p className="mb-2">{saved ? "Your rating for this store" : `Rate ${part.storeName || "this store"}`}</p>
+      <StarPicker value={stars} onChange={(n) => { setStars(n); setSaved(false); }} />
+      <textarea value={comment} onChange={(e) => { setComment(e.target.value); setSaved(false); }} rows={2} maxLength={500}
+        placeholder="Say something about the store (optional)"
+        className="mt-2 w-full border border-obsidian/15 bg-white px-3 py-2 outline-none focus:border-champagne" />
+      {error && <p className="text-red-400 mt-1">{error}</p>}
+      {!saved && <button onClick={save} disabled={busy} className="btn-gold mt-2 disabled:opacity-50">{busy ? "Saving…" : "Submit rating"}</button>}
+      {saved && <p className="mt-2 text-green-400">Thanks for rating!</p>}
+    </div>
+  );
+}
 
 const label = (s: string) => s.replaceAll("_", " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
 
@@ -87,7 +136,12 @@ export default function OrderDetail() {
         {order.fulfilment === "DELIVERY" && (
           <div className="flex justify-between gap-6">
             <span className="text-stone">Address</span>
-            <span className="text-right">{order.deliveryAddress}, {order.town}, {order.county}</span>
+            <span className="text-right">
+              {order.deliveryAddress}, {order.town}, {order.county}
+              {order.deliveryLocation && (
+                <a href={mapsLink(order.deliveryLocation)} target="_blank" rel="noreferrer" className="block text-gold underline">View pin on map</a>
+              )}
+            </span>
           </div>
         )}
         <hr className="my-3 border-obsidian/10" />
@@ -101,7 +155,7 @@ export default function OrderDetail() {
         {parts.map((p) => (
           <div key={p.id} className="border border-obsidian/10 bg-white p-5">
             <div className="flex justify-between text-sm mb-3">
-              <span className="font-medium">{p.storeName || "Seller"}</span>
+              <Link to={`/store/${p.sellerId}`} className="font-medium hover:text-gold">{p.storeName || "Seller"} →</Link>
               <span className="text-stone">{label(p.status)}</span>
             </div>
             {p.fulfilment === "PICKUP" && p.pickupAddress && (
@@ -119,6 +173,7 @@ export default function OrderDetail() {
                 <span>{kes(i.lineTotalKes)}</span>
               </div>
             ))}
+            {p.status === "DELIVERED" && <RateStore part={p} />}
           </div>
         ))}
       </div>
