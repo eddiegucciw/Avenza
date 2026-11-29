@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { doc, getDoc } from "firebase/firestore";
+
 import { db } from "@/lib/firebase";
 import { api } from "@/lib/api";
 import { useCartStore } from "@/features/cart/cart-store";
@@ -37,6 +38,7 @@ export default function Checkout() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Load checkout settings from Firestore.
   const {
     data: settings,
     isLoading: settingsLoading,
@@ -49,7 +51,9 @@ export default function Checkout() {
       );
 
       if (!snapshot.exists()) {
-        throw new Error("Platform payment settings could not be found.");
+        throw new Error(
+          "Platform payment settings could not be found."
+        );
       }
 
       return snapshot.data() as PlatformSettings;
@@ -75,6 +79,7 @@ export default function Checkout() {
     !settingsLoading &&
     (!settings || (!stkEnabled && !codEnabled));
 
+  // Switch to an available payment method if the selected one is disabled.
   useEffect(() => {
     if (!settings) return;
 
@@ -95,6 +100,7 @@ export default function Checkout() {
     form.paymentMethod
   ]);
 
+  // Prevent checkout with an empty cart.
   if (items.length === 0) {
     return (
       <div className="p-20 text-center text-stone">
@@ -116,7 +122,9 @@ export default function Checkout() {
     if (busy) return;
 
     if (settingsLoading) {
-      setError("Payment settings are still loading. Please try again.");
+      setError(
+        "Payment settings are still loading. Please try again."
+      );
       return;
     }
 
@@ -169,7 +177,9 @@ export default function Checkout() {
         !form.town.trim() ||
         !form.county.trim()
       ) {
-        setError("Complete your delivery address, town and county.");
+        setError(
+          "Complete your delivery address, town and county."
+        );
         return;
       }
     }
@@ -234,18 +244,23 @@ export default function Checkout() {
     }
   }
 
-  const set = (
-    key: keyof typeof form
-  ) => (
-    e: React.ChangeEvent<
-      HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
-    >
-  ) => {
-    setForm((current) => ({
-      ...current,
-      [key]: e.target.value
-    }));
-  };
+  function set<K extends keyof typeof form>(key: K) {
+    return (
+      e: React.ChangeEvent<
+        HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+      >
+    ) => {
+      const value = e.target.value as (typeof form)[K];
+
+      setForm((current) => ({
+        ...current,
+        [key]: value
+      }));
+    };
+  }
+
+  const orderSubtotal = subtotal();
+  const orderTotal = orderSubtotal + deliveryEstimate;
 
   return (
     <section className="max-w-3xl mx-auto px-4 md:px-6 py-6 md:py-12">
@@ -274,7 +289,7 @@ export default function Checkout() {
           className={field}
         />
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="text-sm">
             <span className="block text-stone mb-1">
               Fulfilment
@@ -316,12 +331,30 @@ export default function Checkout() {
           </label>
         </div>
 
+        {settingsLoading && (
+          <p className="text-sm text-stone">
+            Loading payment settings…
+          </p>
+        )}
+
+        {settingsError && (
+          <p className="text-sm text-red-600">
+            Checkout settings could not be loaded. Refresh the page and try again.
+          </p>
+        )}
+
         {form.fulfilment === "DELIVERY" && (
           <>
-            <LocationPicker
-              value={pinned}
-              onChange={setPinned}
-            />
+            <div className="space-y-2">
+              <h2 className="font-medium">
+                Delivery location
+              </h2>
+
+              <LocationPicker
+                value={pinned}
+                onChange={setPinned}
+              />
+            </div>
 
             <input
               required
@@ -332,7 +365,7 @@ export default function Checkout() {
               className={field}
             />
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <input
                 required
                 type="text"
@@ -348,33 +381,4 @@ export default function Checkout() {
                 placeholder="County"
                 value={form.county}
                 onChange={set("county")}
-                className={field}
-              />
-            </div>
-
-            <textarea
-              placeholder="Delivery instructions (optional)"
-              value={form.deliveryInstructions}
-              onChange={set("deliveryInstructions")}
-              rows={2}
-              className={field}
-            />
-          </>
-        )}
-
-        <div className="border border-obsidian/10 p-4 bg-white text-sm space-y-2">
-          <div className="flex justify-between">
-            <span className="text-stone">Subtotal</span>
-            <span>{kes(subtotal())}</span>
-          </div>
-
-          <div className="flex justify-between">
-            <span className="text-stone">
-              {form.fulfilment === "DELIVERY"
-                ? "Delivery fee"
-                : "Pickup (free)"}
-
-              {form.fulfilment === "DELIVERY" &&
-              sellerCount > 1
-                ? ` (${sellerCount} sellers)`
-      
+                class
